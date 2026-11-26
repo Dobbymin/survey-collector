@@ -12,7 +12,8 @@ SCHEMA_SQL = """
         description TEXT,
         survey_url TEXT,
         deadline TEXT,
-        collected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        collected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        deadline_sort TEXT
     )
 """
 

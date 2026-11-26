@@ -19,7 +19,7 @@ export const STATUS_LABELS: Record<ParticipationStatus, string> = {
   FAILED: '실패',
 }
 
-export type SurveySort = 'recent' | 'deadline'
+export type SurveySort = 'recent' | 'deadline' | 'deadline_desc'
 
 export interface SurveyListItem {
   id: number
@@ -28,6 +28,7 @@ export interface SurveyListItem {
   description: string | null
   survey_url: string | null
   deadline: string | null
+  deadline_sort: string | null
   collected_at: string
   status: string
   participation_status: ParticipationStatus

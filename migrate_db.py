@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
 
+from collect import normalize_deadline
+
 DB_PATH = Path(__file__).resolve().parent / "surveys.db"
 
 # 기존 데이터는 절대 건드리지 않는다: 존재하지 않는 컬럼만 ADD COLUMN 한다.
@@ -15,6 +17,7 @@ new_columns = {
     "participation_notes": "TEXT",
     "participation_started_at": "TEXT",
     "participation_completed_at": "TEXT",
+    "deadline_sort": "TEXT",
 }
 
 new_indexes = {
@@ -40,6 +43,19 @@ def migrate_db(conn: sqlite3.Connection) -> None:
         if name not in existing:
             conn.execute(f"ALTER TABLE surveys ADD COLUMN {name} {definition}")
             print(f"Added column: {name}")
+
+    # deadline_sort 백필: 원본 deadline은 건드리지 않고 파생 컬럼만 채운다.
+    # 해석 불가 행은 None으로 다시 기록(사실상 no-op)되므로 재실행에도 멱등하다.
+    rows = conn.execute(
+        "SELECT id, deadline FROM surveys WHERE deadline_sort IS NULL"
+    ).fetchall()
+    for survey_id, deadline in rows:
+        conn.execute(
+            "UPDATE surveys SET deadline_sort = ? WHERE id = ?",
+            (normalize_deadline(deadline), survey_id),
+        )
+    if rows:
+        print(f"Backfilled deadline_sort for {len(rows)} row(s)")
 
     for sql in new_indexes.values():
         conn.execute(sql)

@@ -39,6 +39,7 @@ export function SurveyFilters() {
       >
         <option value="recent">최근 수집순</option>
         <option value="deadline">마감일순</option>
+        <option value="deadline_desc">마감일 역순</option>
       </select>
     </div>
   )

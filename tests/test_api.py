@@ -53,7 +53,11 @@ def test_list_sort_deadline_nulls_last(client):
     make_survey(client, "https://x.com/s/2", "설문 B", deadline="2026-01-01")
     id3 = make_survey(client, "https://x.com/s/3", "설문 C")
     with sqlite3.connect(collect.DB_PATH) as conn:
-        conn.execute("UPDATE surveys SET deadline = NULL WHERE id = ?", (id3,))
+        # deadline_sort는 deadline의 파생 컬럼이므로 함께 NULL로 만든다.
+        conn.execute(
+            "UPDATE surveys SET deadline = NULL, deadline_sort = NULL WHERE id = ?",
+            (id3,),
+        )
 
     items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
     assert [item["id"] for item in items] == [2, 1, 3]
@@ -369,3 +373,192 @@ def test_migration_is_idempotent_and_preserves_data(tmp_path):
             "SELECT title, source_text, participation_status FROM surveys WHERE id = 1"
         ).fetchone()
         assert row == ("원본 제목", "본문", "NOT_STARTED")
+
+
+# --- 마감일 정규화(deadline_sort) ---
+def test_normalize_deadline_supported_formats():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2026-12-04") == "2026-12-04"
+    assert normalize_deadline("2026년 12월 4일") == "2026-12-04"
+    assert normalize_deadline("2026/12/4") == "2026-12-04"
+    assert normalize_deadline("2026.12.4") == "2026-12-04"
+
+
+def test_normalize_deadline_single_digit_month_day():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2026년 1월 2일") == "2026-01-02"
+    assert normalize_deadline("2026년1월2일") == "2026-01-02"
+    assert normalize_deadline("2026/1/2") == "2026-01-02"
+    assert normalize_deadline("2026.1.2.") == "2026-01-02"
+
+
+def test_normalize_deadline_leap_year():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2024-02-29") == "2024-02-29"
+    assert normalize_deadline("2024년 2월 29일") == "2024-02-29"
+    assert normalize_deadline("2023-02-29") is None  # 윤년 아님
+
+
+def test_normalize_deadline_rejects_invalid_calendar_dates():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2026-13-01") is None  # 13월
+    assert normalize_deadline("2026-00-10") is None
+    assert normalize_deadline("2026-02-30") is None
+    assert normalize_deadline("2026년 4월 31일") is None
+
+
+def test_normalize_deadline_rejects_dates_without_year():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("12월 4일") is None
+    assert normalize_deadline("2026-12") is None
+
+
+def test_normalize_deadline_rejects_multi_date_sentences():
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2026-12-01부터 2026-12-31까지") is None
+    assert normalize_deadline("11월 30일 또는 12월 5일 마감") is None
+
+
+def test_normalize_deadline_rejects_none_empty_unparseable():
+    from collect import normalize_deadline
+
+    assert normalize_deadline(None) is None
+    assert normalize_deadline("") is None
+    assert normalize_deadline("   ") is None
+    assert normalize_deadline("마감일 미정") is None
+
+
+LEGACY_SCHEMA_SQL = """
+    CREATE TABLE surveys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        source_url TEXT NOT NULL UNIQUE,
+        source_text TEXT NOT NULL,
+        title TEXT,
+        description TEXT,
+        survey_url TEXT,
+        deadline TEXT,
+        collected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+"""
+
+
+def test_migration_backfills_deadline_sort_idempotent(tmp_path):
+    # deadline_sort가 없는 구버전 스키마를 시뮬레이션한다.
+    db_path = tmp_path / "legacy.db"
+    legacy_rows = [
+        ("https://x.com/d/1", "2026년 12월 4일", "2026-12-04"),
+        ("https://x.com/d/2", "2026-12-31", "2026-12-31"),
+        ("https://x.com/d/3", "2026/11/20", "2026-11-20"),
+        ("https://x.com/d/4", "2026.10.5", "2026-10-05"),
+        ("https://x.com/d/5", "마감일 미정", None),
+        ("https://x.com/d/6", "2026-02-30", None),  # 잘못된 달력 날짜
+    ]
+    with sqlite3.connect(db_path) as conn:
+        conn.execute(LEGACY_SCHEMA_SQL)
+        for source_url, deadline, _ in legacy_rows:
+            conn.execute(
+                "INSERT INTO surveys (source_url, source_text, title, deadline) VALUES (?, ?, ?, ?)",
+                (source_url, "본문", f"설문 {source_url[-1]}", deadline),
+            )
+        before = conn.execute(
+            "SELECT id, deadline FROM surveys ORDER BY id"
+        ).fetchall()
+
+        migrate_db(conn)
+        # 두 번 실행(멱등성): 값이 변하지 않아야 한다.
+        migrate_db(conn)
+
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(surveys)")]
+        assert "deadline_sort" in columns
+
+        after = conn.execute(
+            "SELECT id, deadline FROM surveys ORDER BY id"
+        ).fetchall()
+        assert before == after  # 원본 deadline 보존
+
+        sorts = conn.execute(
+            "SELECT source_url, deadline_sort FROM surveys ORDER BY id"
+        ).fetchall()
+        assert sorts == [
+            ("https://x.com/d/1", "2026-12-04"),
+            ("https://x.com/d/2", "2026-12-31"),
+            ("https://x.com/d/3", "2026-11-20"),
+            ("https://x.com/d/4", "2026-10-05"),
+            ("https://x.com/d/5", None),
+            ("https://x.com/d/6", None),
+        ]
+
+
+def seed_deadline_surveys(client):
+    """정렬 검증용: 서로 다른 형식 + 해석 불가 마감일 4건."""
+    make_survey(client, "https://x.com/s/40", "ISO", deadline="2026-12-31")
+    make_survey(client, "https://x.com/s/41", "한글", deadline="2026년 12월 4일")
+    make_survey(client, "https://x.com/s/42", "슬래시", deadline="2026/11/20")
+    make_survey(client, "https://x.com/s/43", "미정", deadline="마감일 미정")
+
+
+def test_list_sort_deadline_mixed_formats_asc(client):
+    seed_deadline_surveys(client)
+    items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
+    assert [item["deadline_sort"] for item in items] == [
+        "2026-11-20", "2026-12-04", "2026-12-31", None,
+    ]
+    # API 응답에 deadline_sort 필드가 추가되었는지도 함께 확인
+    assert "deadline_sort" in items[0]
+
+
+def test_list_sort_deadline_desc_nulls_last(client):
+    seed_deadline_surveys(client)
+    items = client.get("/api/surveys", params={"sort": "deadline_desc"}).json()["items"]
+    assert [item["deadline_sort"] for item in items] == [
+        "2026-12-31", "2026-12-04", "2026-11-20", None,
+    ]
+
+
+def test_list_sort_deadline_same_date_tiebreak_is_collection_order(client):
+    # 다른 형식이지만 같은 날짜: 수집 순서(id 오름차순)로 안정적으로 정렬된다.
+    make_survey(client, "https://x.com/s/50", "먼저", deadline="2026-12-04")
+    make_survey(client, "https://x.com/s/51", "나중", deadline="2026.12.4")
+    items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
+    assert [item["id"] for item in items] == [1, 2]
+
+    items_desc = client.get("/api/surveys", params={"sort": "deadline_desc"}).json()["items"]
+    assert [item["id"] for item in items_desc] == [2, 1]
+
+
+def test_save_survey_normalizes_deadline_on_insert_and_update(client):
+    # 신규 수집 데이터 정규화
+    survey_id = make_survey(
+        client, "https://x.com/s/60", "정규화", deadline="2026년 12월 4일"
+    )
+    row = client.get(f"/api/surveys/{survey_id}").json()
+    assert row["deadline"] == "2026년 12월 4일"  # 원본 보존
+    assert row["deadline_sort"] == "2026-12-04"
+
+    # 기존 설문 업데이트(재수집): deadline과 파생 컬럼이 함께 갱신된다
+    collect.save_survey(
+        "https://x.com/s/60",
+        "테스트 본문",
+        {"is_survey": True, "title": "정규화", "description": "설명",
+         "survey_url": None, "deadline": "2026/11/30"},
+    )
+    row = client.get(f"/api/surveys/{survey_id}").json()
+    assert row["deadline"] == "2026/11/30"
+    assert row["deadline_sort"] == "2026-11-30"
+
+    # 해석 불가한 값으로 변경되면 파생 컬럼은 NULL로 정리된다
+    collect.save_survey(
+        "https://x.com/s/60",
+        "테스트 본문",
+        {"is_survey": True, "title": "정규화", "description": "설명",
+         "survey_url": None, "deadline": "마감일 미정"},
+    )
+    row = client.get(f"/api/surveys/{survey_id}").json()
+    assert row["deadline"] == "마감일 미정"
+    assert row["deadline_sort"] is None

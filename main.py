@@ -64,7 +64,7 @@ def health():
 def list_surveys(
     search: str = Query(default="", max_length=200),
     status: str = Query(default="", max_length=20),
-    sort: Literal["recent", "deadline"] = Query(default="recent"),
+    sort: Literal["recent", "deadline", "deadline_desc"] = Query(default="recent"),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ):
@@ -91,7 +91,10 @@ def list_surveys(
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
         if sort == "deadline":
-            order_by = "CASE WHEN deadline IS NULL OR deadline = '' THEN 1 ELSE 0 END, deadline ASC, id DESC"
+            # deadline_sort(YYYY-MM-DD 파생값) 기준 실제 날짜순. NULL은 항상 마지막.
+            order_by = "(deadline_sort IS NULL) ASC, COALESCE(deadline_sort, '9999-12-31') ASC, id ASC"
+        elif sort == "deadline_desc":
+            order_by = "(deadline_sort IS NULL) ASC, COALESCE(deadline_sort, '9999-12-31') DESC, id DESC"
         else:
             order_by = "id DESC"
 
@@ -103,7 +106,7 @@ def list_surveys(
         rows = conn.execute(
             f"""
             SELECT id, source_url, title, description, survey_url,
-                   deadline, collected_at, status, participation_status
+                   deadline, deadline_sort, collected_at, status, participation_status
             FROM surveys
             {where}
             ORDER BY {order_by}

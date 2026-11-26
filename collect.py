@@ -2,9 +2,45 @@ import json
 import re
 import sqlite3
 import subprocess
+from datetime import date
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / "surveys.db"
+
+
+# deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.
+_DEADLINE_PATTERNS = (
+    re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})$"),
+    re.compile(r"^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$"),
+    re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})$"),
+    re.compile(r"^(\d{4})\.(\d{1,2})\.(\d{1,2})\.?$"),
+)
+
+
+def normalize_deadline(value):
+    """자유 텍스트 마감일을 YYYY-MM-DD로 정규화한다.
+
+    지정된 4가지 형식만 변환하고, 연도 없는 날짜·복수 날짜 문장·잘못된
+    달력 날짜(윤년 포함)·빈 값은 해석하지 않고 None을 반환한다.
+    """
+    if not isinstance(value, str):
+        return None
+
+    text = value.strip()
+    if not text:
+        return None
+
+    for pattern in _DEADLINE_PATTERNS:
+        match = pattern.match(text)
+        if match:
+            year, month, day = (int(group) for group in match.groups())
+            try:
+                return date(year, month, day).isoformat()
+            except ValueError:
+                # 정규식으로는 걸러지지 않는 잘못된 달력 날짜 (2023-02-29 등)
+                return None
+
+    return None
 
 
 def normalize_url(value):
@@ -99,15 +135,17 @@ def save_survey(source_url, source_text, data):
         conn.execute(
             """
             INSERT INTO surveys (
-                source_url, source_text, title, description, survey_url, deadline
+                source_url, source_text, title, description, survey_url,
+                deadline, deadline_sort
             )
-            VALUES (?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_url) DO UPDATE SET
                 source_text = excluded.source_text,
                 title = excluded.title,
                 description = excluded.description,
                 survey_url = excluded.survey_url,
-                deadline = excluded.deadline
+                deadline = excluded.deadline,
+                deadline_sort = excluded.deadline_sort
             """,
             (
                 source_url,
@@ -116,6 +154,7 @@ def save_survey(source_url, source_text, data):
                 data.get("description"),
                 data.get("survey_url"),
                 data.get("deadline"),
+                normalize_deadline(data.get("deadline")),
             ),
         )
 
