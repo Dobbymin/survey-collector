@@ -58,6 +58,42 @@ survey_url에는 URL 문자열만 넣고, 마크다운 링크 형식은 사용�
     return data
 
 
+def generate_pickle_instruction(survey):
+    """저장된 설문을 Pickle Agent에 전달할 작업 지시문으로 변환한다.
+
+    실제 응답 생성이 아니라 지시문 작성이다. 참여는 Pickle/사용자가 수행한다.
+    """
+    prompt = f"""
+다음 설문조사 정보를 바탕으로 Pickle AI Agent가 설문 참여 작업을 수행할 수 있게 하는 작업 지시문을 작성해.
+
+지시문에는 다음을 포함해:
+- 설문 제목과 목적 요약
+- 참여 URL
+- 참여 시 확인해야 할 주요 항목 (게시물 내용 기반 추정은 "추정"이라고 표시)
+- 마감일
+- 주의사항: 허위 개인정보를 입력하지 말고, 실제 정보로만 응답할 것
+- 마지막에 실제 제출 완료 여부를 확인한 후 보고할 것
+
+설문 제목: {survey.get("title") or "제목 없음"}
+설명: {survey.get("description") or "없음"}
+참여 URL: {survey.get("survey_url") or "없음"}
+마감일: {survey.get("deadline") or "미정"}
+원본 게시물:
+{survey.get("source_text") or ""}
+
+출력은 지시문 본문만. 코드블록이나 추가 설명은 넣지 마.
+"""
+
+    result = subprocess.run(
+        ["hermes", "-z", prompt],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
 def save_survey(source_url, source_text, data):
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(

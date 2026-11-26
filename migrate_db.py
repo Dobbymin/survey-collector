@@ -3,35 +3,49 @@ from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent / "surveys.db"
 
+# 기존 데이터는 절대 건드리지 않는다: 존재하지 않는 컬럼만 ADD COLUMN 한다.
 new_columns = {
     "source_author": "TEXT",
     "source_posted_at": "TEXT",
     "confidence": "REAL",
     "status": "TEXT NOT NULL DEFAULT 'active'",
     "updated_at": "TEXT",
+    "participation_status": "TEXT NOT NULL DEFAULT 'NOT_STARTED'",
+    "pickle_instruction": "TEXT",
+    "participation_notes": "TEXT",
+    "participation_started_at": "TEXT",
+    "participation_completed_at": "TEXT",
 }
 
-with sqlite3.connect(DB_PATH) as conn:
-    existing = {
-        row[1]
-        for row in conn.execute("PRAGMA table_info(surveys)").fetchall()
-    }
+new_indexes = {
+    "idx_surveys_collected_at": (
+        "CREATE INDEX IF NOT EXISTS idx_surveys_collected_at ON surveys(collected_at)"
+    ),
+    "idx_surveys_deadline": (
+        "CREATE INDEX IF NOT EXISTS idx_surveys_deadline ON surveys(deadline)"
+    ),
+    "idx_surveys_participation_status": (
+        "CREATE INDEX IF NOT EXISTS idx_surveys_participation_status ON surveys(participation_status)"
+    ),
+    "idx_surveys_deadline_status": (
+        "CREATE INDEX IF NOT EXISTS idx_surveys_deadline_status ON surveys(participation_status, deadline)"
+    ),
+}
+
+
+def migrate_db(conn: sqlite3.Connection) -> None:
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(surveys)").fetchall()}
 
     for name, definition in new_columns.items():
         if name not in existing:
-            conn.execute(
-                f"ALTER TABLE surveys ADD COLUMN {name} {definition}"
-            )
+            conn.execute(f"ALTER TABLE surveys ADD COLUMN {name} {definition}")
             print(f"Added column: {name}")
 
-    conn.execute("""
-        CREATE INDEX IF NOT EXISTS idx_surveys_collected_at
-        ON surveys(collected_at)
-    """)
+    for sql in new_indexes.values():
+        conn.execute(sql)
 
-    conn.execute("""
-        CREATE INDEX IF NOT EXISTS idx_surveys_deadline
-        ON surveys(deadline)
-    """)
 
-print("Database migration completed.")
+if __name__ == "__main__":
+    with sqlite3.connect(DB_PATH) as conn:
+        migrate_db(conn)
+    print("Database migration completed.")
