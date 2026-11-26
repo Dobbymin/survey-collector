@@ -1,0 +1,70 @@
+name: CI
+
+# main 브랜치 push + 모든 Pull Request(생성/업데이트)에서 실행.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# 테스트와 빌드만 수행: 배포·SSH·시크릿 없음. 최소 권한.
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python tests (3.11)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies (app + tests)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      # tests/conftest.py가 collect.DB_PATH와 main.DB_PATH를 tmp_path의
+      # 임시 SQLite로 교체한다. CI 워크스페이스에 checkout된 surveys.db와
+      # 백업 파일은 읽거나 수정하지 않는다.
+      - name: Run pytest
+        run: pytest tests/ -v
+
+  frontend-build:
+    name: Frontend build (Node 26 / pnpm)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # frontend/package.json의 packageManager 필드(pnpm@12.23.0)와 동일한 버전.
+      # 필드를 바꾸면 이 버전도 함께 갱신할 것.
+      - name: Install pnpm 12.23.0
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      # 실패 시 tsc(strict)와 vite 중 어느 쪽인지 로그에서 구분된다.
+      - name: Build (tsc strict + vite)
+        run: pnpm build
