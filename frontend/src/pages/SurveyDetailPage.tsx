@@ -3,6 +3,7 @@ import { useSurvey } from '../hooks/useSurveys'
 import { SafeLink } from '../components/SafeLink'
 import { StatusBadge } from '../features/participation/StatusBadge'
 import { ParticipationPanel } from '../features/participation/ParticipationPanel'
+import { ParticipationConditions } from '../features/participation/ParticipationConditions'
 import { InstructionPanel } from '../features/participation/InstructionPanel'
 import { Loading, QueryError } from '../components/QueryState'
 
@@ -63,6 +64,7 @@ export function SurveyDetailPage() {
         </div>
       </header>
 
+      <ParticipationConditions survey={survey} />
       <ParticipationPanel survey={survey} />
       <InstructionPanel survey={survey} />
 

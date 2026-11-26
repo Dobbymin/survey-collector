@@ -18,6 +18,14 @@ new_columns = {
     "participation_started_at": "TEXT",
     "participation_completed_at": "TEXT",
     "deadline_sort": "TEXT",
+    # 3단계 메타데이터: 기존 데이터는 임의 추측 없이 NULL(미확인)로 둔다.
+    # INTEGER tri-state: 1=필요, 0=불필요, NULL=미확인
+    "requires_login": "INTEGER",
+    "requires_sns_post": "INTEGER",
+    "sns_post_details": "TEXT",
+    "eligibility": "TEXT",
+    "personal_data_required": "INTEGER",
+    "reward": "TEXT",
 }
 
 new_indexes = {

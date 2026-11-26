@@ -32,6 +32,13 @@ export interface SurveyListItem {
   collected_at: string
   status: string
   participation_status: ParticipationStatus
+  // 참여 조건 메타데이터 — 1=필요, 0=불필요, null=미확인
+  requires_login: number | null
+  requires_sns_post: number | null
+  sns_post_details: string | null
+  eligibility: string | null
+  personal_data_required: number | null
+  reward: string | null
 }
 
 export interface Survey extends SurveyListItem {

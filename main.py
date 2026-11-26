@@ -33,11 +33,12 @@ PARTICIPATION_STATUSES = frozenset(
 # AI Agent가 홈페이지 접속 후 따를 작업 지침. 사람이 읽는 버전은 프론트엔드가
 # 이 응답을 렌더링하므로 이곳이 단일 출처(single source)다.
 AGENT_INSTRUCTIONS = {
-    "version": 1,
+    "version": 2,
     "audience": "AI Agent",
     "summary": (
-        "설문 목록에서 미완료·진행 가능한 설문을 찾아, 설문별 작업 지시문에 따라 "
-        "진행하고, 실제 제출을 직접 확인한 경우에만 참여 완료로 기록한다."
+        "설문 목록에서 미완료·진행 가능한 설문을 찾아, 참여 조건을 확인하고, "
+        "설문별 작업 지시문에 따라 진행하며, 실제 제출을 직접 확인한 경우에만 "
+        "참여 완료로 기록한다."
     ),
     "eligible_statuses": ["NOT_STARTED"],
     "skip_statuses": {
@@ -57,16 +58,22 @@ AGENT_INSTRUCTIONS = {
             "n": 2,
             "action": "진행 가능한 설문 찾기",
             "detail": (
-                "GET /api/surveys?status=NOT_STARTED 로 목록을 조회한다. "
+                "GET /api/surveys?status=NOT_STARTED&open=true 로 목록을 조회한다. "
+                "이 조회는 마감이 지난 설문을 자동으로 제외한다(마감 미정은 포함). "
                 "participation_status가 NOT_STARTED인 설문만 새로 진행한다."
             ),
         },
         {
             "n": 3,
-            "action": "설문별 안내 확인",
+            "action": "설문별 안내·참여 조건 확인",
             "detail": (
                 "GET /api/surveys/{id} 에서 pickle_instruction(작업 지시문), "
-                "survey_url, deadline 을 확인한다. pickle_instruction이 비어 있으면 "
+                "survey_url, deadline 과 참여 조건 메타데이터를 확인한다: "
+                "requires_login(로그인 필요 여부, null=미확인), "
+                "requires_sns_post/sns_post_details(SNS 게시 조건), "
+                "eligibility(참여 대상·자격), personal_data_required(개인정보 요구), "
+                "reward(보상). 조건을 충족할 수 없거나 미확인 상태로 불명확하면 "
+                "진행하지 말고 사용자에게 보고한다. pickle_instruction이 비어 있으면 "
                 "지시문을 임의로 생성하지 말고 사용자에게 요청한다."
             ),
         },
@@ -100,6 +107,9 @@ AGENT_INSTRUCTIONS = {
     "rules": {
         "do": [
             "participation_status가 NOT_STARTED인 설문만 새로 진행한다",
+            "시작 전 requires_login, requires_sns_post, eligibility, personal_data_required, reward를 확인한다",
+            "로그인이 필요한 설문은 사용자 계정 자격을 확인한 뒤 진행한다",
+            "SNS 게시가 필요한 설문은 sns_post_details 조건을 사용자에게 전달한다",
             "실제 제출을 직접 확인한 경우에만 COMPLETED로 표시한다",
             "진행 결과와 확인 근거를 participation_notes에 기록한다",
             "deadline(마감일)이 이미 지난 설문은 진행 전 사용자에게 확인한다",
@@ -108,6 +118,9 @@ AGENT_INSTRUCTIONS = {
             "COMPLETED, INELIGIBLE, EXPIRED 상태의 설문을 다시 진행하지 않는다",
             "FAILED 상태의 설문을 사용자 확인 없이 재시도하지 않는다",
             "IN_PROGRESS 설문을 임의로 이어받지 않는다",
+            "마감이 지난 설문을 진행 대상에 넣지 않는다(마감 미정은 제외하지 않는다)",
+            "personal_data_required가 true인 설문은 사용자 확인 없이 진행하지 않는다",
+            "로그인·SNS 게시 등 참여 조건을 충족하지 못하면 진행하지 않는다",
             "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다",
             "허위 개인정보를 입력하지 않는다",
             "지시문(pickle_instruction)이 없는 설문의 지시문을 임의로 생성하지 않는다",
@@ -115,7 +128,7 @@ AGENT_INSTRUCTIONS = {
     },
     "api": {
         "instructions": "GET /api/agent-instructions",
-        "list_surveys": "GET /api/surveys?status=NOT_STARTED",
+        "list_surveys": "GET /api/surveys?status=NOT_STARTED&open=true",
         "survey_detail": "GET /api/surveys/{id}",
         "update_status": "PATCH /api/surveys/{id}/status",
         "participation_statuses": [
@@ -169,6 +182,9 @@ def list_surveys(
     search: str = Query(default="", max_length=200),
     status: str = Query(default="", max_length=20),
     sort: Literal["recent", "deadline", "deadline_desc"] = Query(default="recent"),
+    # open=true: 마감(deadline_sort < 오늘)이 지난 설문을 제외한다. 마감 미정(NULL)은
+    # 임의 만료 처리하지 않으므로 포함한다. 기본 false로 기존 응답을 그대로 유지한다.
+    open: bool = Query(default=False),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ):
@@ -192,6 +208,11 @@ def list_surveys(
             conditions.append("participation_status = ?")
             params.append(status)
 
+        if open:
+            conditions.append(
+                "(deadline_sort IS NULL OR deadline_sort >= date('now', 'localtime'))"
+            )
+
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
         if sort == "deadline":
@@ -210,7 +231,9 @@ def list_surveys(
         rows = conn.execute(
             f"""
             SELECT id, source_url, title, description, survey_url,
-                   deadline, deadline_sort, collected_at, status, participation_status
+                   deadline, deadline_sort, collected_at, status, participation_status,
+                   requires_login, requires_sns_post, sns_post_details,
+                   eligibility, personal_data_required, reward
             FROM surveys
             {where}
             ORDER BY {order_by}

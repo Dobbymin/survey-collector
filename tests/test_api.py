@@ -17,7 +17,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 1
+    assert body["version"] == 2
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
@@ -27,12 +27,13 @@ def test_agent_instructions_steps_cover_full_procedure(client):
     steps = client.get("/api/agent-instructions").json()["steps"]
     assert [s["n"] for s in steps] == [1, 2, 3, 4, 5, 6]
     actions = [s["action"] for s in steps]
-    assert actions == ["지침 확인", "진행 가능한 설문 찾기", "설문별 안내 확인",
+    assert actions == ["지침 확인", "진행 가능한 설문 찾기", "설문별 안내·참여 조건 확인",
                        "설문 진행", "제출 확인", "결과 기록"]
     joined = " ".join(s["detail"] for s in steps)
-    # 목록 조회 → 지시문 확인 → 실제 제출 확인 후 기록의 핵심 절차가 모두 담겨야 한다
-    assert "GET /api/surveys?status=NOT_STARTED" in joined
+    # 목록 조회(마감 제외 필터) → 지시문·조건 확인 → 실제 제출 확인 후 기록
+    assert "GET /api/surveys?status=NOT_STARTED&open=true" in joined
     assert "pickle_instruction" in joined
+    assert "requires_login" in joined
     assert "PATCH /api/surveys/{id}/status" in joined
 
 
@@ -45,6 +46,9 @@ def test_agent_instructions_rules_match_participation_statuses(client):
     dont = " ".join(body["rules"]["dont"])
     assert "COMPLETED, INELIGIBLE, EXPIRED" in dont
     assert "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다" in dont
+    # 3단계: 개인정보 요구 설문의 확인 절차와 조건 미충족 금지가 명시되어야 한다
+    assert "personal_data_required가 true인 설문은 사용자 확인 없이 진행하지 않는다" in dont
+    assert "참여 조건을 충족하지 못하면 진행하지 않는다" in dont
 
 
 def test_list_response_shape(client):
@@ -597,3 +601,108 @@ def test_save_survey_normalizes_deadline_on_insert_and_update(client):
     row = client.get(f"/api/surveys/{survey_id}").json()
     assert row["deadline"] == "마감일 미정"
     assert row["deadline_sort"] is None
+
+
+# --- 3단계: 참여 조건 메타데이터 ---
+def test_tri_state_conversion():
+    from collect import tri_state
+
+    assert tri_state(True) == 1
+    assert tri_state(False) == 0
+    assert tri_state(None) is None
+    assert tri_state("true") == 1
+    assert tri_state("false") == 0
+    # 임의로 판단하지 않고 미확인(NULL)을 유지한다
+    assert tri_state("확인 불가") is None
+    assert tri_state(123) is None
+
+
+def test_extract_survey_normalizes_tri_state_metadata(client, monkeypatch):
+    hermes_json = """
+    {
+      "is_survey": true,
+      "title": "메타데이터 설문",
+      "description": "설명",
+      "survey_url": "https://forms.gle/meta",
+      "deadline": "2026-12-31",
+      "requires_login": true,
+      "requires_sns_post": "false",
+      "sns_post_details": null,
+      "eligibility": "20세 이상 대한민국 거주자",
+      "personal_data_required": "unknown",
+      "reward": "스타벅스 기프티콘 100명"
+    }
+    """
+
+    def fake_run(*args, **kwargs):
+        return collect.subprocess.CompletedProcess(args=args[0], returncode=0,
+                                                   stdout=hermes_json, stderr="")
+
+    monkeypatch.setattr(collect.subprocess, "run", fake_run)
+    data = collect.extract_survey("https://x.com/s/meta", "본문")
+    assert data["requires_login"] == 1
+    assert data["requires_sns_post"] == 0
+    assert data["personal_data_required"] is None  # 모호한 값은 미확인 유지
+
+    collect.save_survey("https://x.com/s/meta", "본문", data)
+    body = client.get("/api/surveys").json()["items"][0]
+    assert body["requires_login"] == 1
+    assert body["requires_sns_post"] == 0
+    assert body["eligibility"] == "20세 이상 대한민국 거주자"
+    assert body["reward"] == "스타벅스 기프티콘 100명"
+    assert body["sns_post_details"] is None
+    detail = client.get(f"/api/surveys/{body['id']}").json()
+    assert detail["personal_data_required"] is None
+
+
+def test_surveys_without_metadata_return_nulls(client):
+    # 기존 데이터 하위 호환성: 메타데이터 없는 설문은 전부 NULL(미확인)이다.
+    make_survey(client, "https://x.com/s/70", "구버전 설문")
+    item = client.get("/api/surveys").json()["items"][0]
+    for key in ("requires_login", "requires_sns_post", "sns_post_details",
+                "eligibility", "personal_data_required", "reward"):
+        assert item[key] is None
+
+
+def test_save_survey_updates_metadata_on_recollect(client):
+    survey_id = make_survey(
+        client, "https://x.com/s/71", "갱신 설문", deadline="2026-12-31",
+    )
+    collect.save_survey(
+        "https://x.com/s/71", "테스트 본문",
+        {"is_survey": True, "title": "갱신 설문", "description": "설명",
+         "survey_url": None, "deadline": "2026-12-31",
+         "requires_login": False, "requires_sns_post": True,
+         "sns_post_details": "X 리트윗 후 인증 스크린샷 첨부",
+         "eligibility": None, "personal_data_required": True,
+         "reward": "커피 쿠폰"},
+    )
+    detail = client.get(f"/api/surveys/{survey_id}").json()
+    assert detail["requires_login"] == 0
+    assert detail["requires_sns_post"] == 1
+    assert detail["sns_post_details"] == "X 리트윗 후 인증 스크린샷 첨부"
+    assert detail["personal_data_required"] == 1
+    assert detail["reward"] == "커피 쿠폰"
+    assert detail["eligibility"] is None  # 재수집에서 null로 반환되면 미확인 유지
+
+
+def test_open_filter_excludes_expired_but_keeps_unknown_deadline(client):
+    # 마감 지난(과거 날짜), 마감 미정(NULL), 마감 임박 세 건
+    make_survey(client, "https://x.com/s/80", "마감 지난 설문", deadline="2020-01-01")
+    make_survey(client, "https://x.com/s/81", "마감 미정 설문")
+    make_survey(client, "https://x.com/s/82", "유효 설문", deadline="2099-12-31")
+
+    # 기본 조회(호환성): 마감 지난 것도 그대로 반환된다
+    assert client.get("/api/surveys", params={"status": "NOT_STARTED"}).json()["total"] == 3
+    # open=true: 마감 지난 것만 제외, 마감 미정은 임의 만료 처리하지 않고 포함
+    open_items = client.get("/api/surveys", params={"status": "NOT_STARTED", "open": "true"}).json()
+    assert open_items["total"] == 2
+    titles = {item["title"] for item in open_items["items"]}
+    assert titles == {"마감 미정 설문", "유효 설문"}
+
+
+def test_open_filter_with_invalid_combination_still_works(client):
+    # open 필터와 status/검색 조합이 기존 동작을 깨지 않는다
+    make_survey(client, "https://x.com/s/83", "검색용 설문", deadline="2020-01-01")
+    assert client.get("/api/surveys", params={"search": "검색용", "open": "true"}).json()["total"] == 0
+    assert client.get("/api/surveys", params={"search": "검색용", "open": "false"}).json()["total"] == 1

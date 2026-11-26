@@ -13,7 +13,13 @@ SCHEMA_SQL = """
         survey_url TEXT,
         deadline TEXT,
         collected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        deadline_sort TEXT
+        deadline_sort TEXT,
+        requires_login INTEGER,
+        requires_sns_post INTEGER,
+        sns_post_details TEXT,
+        eligibility TEXT,
+        personal_data_required INTEGER,
+        reward TEXT
     )
 """
 

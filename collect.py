@@ -56,6 +56,28 @@ def normalize_url(value):
     return match.group(0).rstrip(").,]") if match else value.strip()
 
 
+_TRI_STATE_TRUE = frozenset({"true", "yes", "y", "1"})
+_TRI_STATE_FALSE = frozenset({"false", "no", "n", "0"})
+
+
+def tri_state(value):
+    """AI 응답의 true/false/null을 1/0/NULL(미확인)로 변환한다.
+
+    모호한 값은 임의로 판단하지 않고 None(미확인)을 유지한다.
+    """
+    if value is True:
+        return 1
+    if value is False:
+        return 0
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in _TRI_STATE_TRUE:
+            return 1
+        if lowered in _TRI_STATE_FALSE:
+            return 0
+    return None
+
+
 def extract_survey(source_url, source_text):
     prompt = f"""
 다음 X 게시물이 설문조사와 관련 있는지 분석하고, 아래 JSON 형식으로만 답해.
@@ -68,7 +90,13 @@ survey_url에는 URL 문자열만 넣고, 마크다운 링크 형식은 사용�
   "title": "설문 제목 또는 null",
   "description": "설문 내용 요약 또는 null",
   "survey_url": "설문 참여 URL 또는 null",
-  "deadline": "마감일 또는 null"
+  "deadline": "마감일 또는 null",
+  "requires_login": "로그인 필요 여부: true / false / null(게시물에서 확인 불가)",
+  "requires_sns_post": "SNS 게시(리트윗 등) 필요 여부: true / false / null(확인 불가)",
+  "sns_post_details": "SNS 게시 플랫폼과 상세 조건 문자열 또는 null",
+  "eligibility": "참여 대상·자격 조건 문자열 또는 null",
+  "personal_data_required": "개인정보 제공(민감정보 포함) 요구 여부: true / false / null(확인 불가)",
+  "reward": "참여 보상과 지급 조건 문자열 또는 null"
 }}
 
 게시물 URL: {source_url}
@@ -91,6 +119,8 @@ survey_url에는 URL 문자열만 넣고, 마크다운 링크 형식은 사용�
         raise ValueError("Hermes 응답이 JSON 객체가 아닙니다.")
 
     data["survey_url"] = normalize_url(data.get("survey_url"))
+    for key in ("requires_login", "requires_sns_post", "personal_data_required"):
+        data[key] = tri_state(data.get(key))
     return data
 
 
@@ -136,16 +166,24 @@ def save_survey(source_url, source_text, data):
             """
             INSERT INTO surveys (
                 source_url, source_text, title, description, survey_url,
-                deadline, deadline_sort
+                deadline, deadline_sort,
+                requires_login, requires_sns_post, sns_post_details,
+                eligibility, personal_data_required, reward
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(source_url) DO UPDATE SET
                 source_text = excluded.source_text,
                 title = excluded.title,
                 description = excluded.description,
                 survey_url = excluded.survey_url,
                 deadline = excluded.deadline,
-                deadline_sort = excluded.deadline_sort
+                deadline_sort = excluded.deadline_sort,
+                requires_login = excluded.requires_login,
+                requires_sns_post = excluded.requires_sns_post,
+                sns_post_details = excluded.sns_post_details,
+                eligibility = excluded.eligibility,
+                personal_data_required = excluded.personal_data_required,
+                reward = excluded.reward
             """,
             (
                 source_url,
@@ -155,6 +193,12 @@ def save_survey(source_url, source_text, data):
                 data.get("survey_url"),
                 data.get("deadline"),
                 normalize_deadline(data.get("deadline")),
+                data.get("requires_login"),
+                data.get("requires_sns_post"),
+                data.get("sns_post_details"),
+                data.get("eligibility"),
+                data.get("personal_data_required"),
+                data.get("reward"),
             ),
         )
 
