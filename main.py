@@ -30,6 +30,105 @@ PARTICIPATION_STATUSES = frozenset(
     {"NOT_STARTED", "IN_PROGRESS", "COMPLETED", "INELIGIBLE", "EXPIRED", "FAILED"}
 )
 
+# AI Agent가 홈페이지 접속 후 따를 작업 지침. 사람이 읽는 버전은 프론트엔드가
+# 이 응답을 렌더링하므로 이곳이 단일 출처(single source)다.
+AGENT_INSTRUCTIONS = {
+    "version": 1,
+    "audience": "AI Agent",
+    "summary": (
+        "설문 목록에서 미완료·진행 가능한 설문을 찾아, 설문별 작업 지시문에 따라 "
+        "진행하고, 실제 제출을 직접 확인한 경우에만 참여 완료로 기록한다."
+    ),
+    "eligible_statuses": ["NOT_STARTED"],
+    "skip_statuses": {
+        "COMPLETED": "이미 완료된 설문 — 다시 진행하지 않는다.",
+        "IN_PROGRESS": "이미 진행 중인 설문 — 임의로 이어받지 않고 사용자에게 확인한다.",
+        "INELIGIBLE": "진행 불가 판정된 설문 — 다시 진행하지 않는다.",
+        "EXPIRED": "마감된 설문 — 다시 진행하지 않는다.",
+        "FAILED": "실패 처리된 설문 — 사용자 확인 없이 재시도하지 않는다.",
+    },
+    "steps": [
+        {
+            "n": 1,
+            "action": "지침 확인",
+            "detail": "이 응답의 절차와 규칙을 따른다. 이 문서가 작업의 단일 출처다.",
+        },
+        {
+            "n": 2,
+            "action": "진행 가능한 설문 찾기",
+            "detail": (
+                "GET /api/surveys?status=NOT_STARTED 로 목록을 조회한다. "
+                "participation_status가 NOT_STARTED인 설문만 새로 진행한다."
+            ),
+        },
+        {
+            "n": 3,
+            "action": "설문별 안내 확인",
+            "detail": (
+                "GET /api/surveys/{id} 에서 pickle_instruction(작업 지시문), "
+                "survey_url, deadline 을 확인한다. pickle_instruction이 비어 있으면 "
+                "지시문을 임의로 생성하지 말고 사용자에게 요청한다."
+            ),
+        },
+        {
+            "n": 4,
+            "action": "설문 진행",
+            "detail": (
+                "지시문에 따라 survey_url 에서 실제로 응답한다. "
+                "허위 개인정보를 입력하지 않고, 실제 정보로만 응답한다."
+            ),
+        },
+        {
+            "n": 5,
+            "action": "제출 확인",
+            "detail": (
+                "제출 완료 화면 등 실제 제출이 이루어졌다는 증거를 직접 확인한다. "
+                "확인할 수 없으면 다음 단계로 넘어가지 않는다."
+            ),
+        },
+        {
+            "n": 6,
+            "action": "결과 기록",
+            "detail": (
+                "실제 제출을 확인한 경우에만 "
+                "PATCH /api/surveys/{id}/status 를 호출한다: "
+                '{"participation_status": "COMPLETED", "participation_notes": "<확인 근거>"}. '
+                "확인할 수 없으면 상태를 변경하지 않고 사용자에게 보고한다."
+            ),
+        },
+    ],
+    "rules": {
+        "do": [
+            "participation_status가 NOT_STARTED인 설문만 새로 진행한다",
+            "실제 제출을 직접 확인한 경우에만 COMPLETED로 표시한다",
+            "진행 결과와 확인 근거를 participation_notes에 기록한다",
+            "deadline(마감일)이 이미 지난 설문은 진행 전 사용자에게 확인한다",
+        ],
+        "dont": [
+            "COMPLETED, INELIGIBLE, EXPIRED 상태의 설문을 다시 진행하지 않는다",
+            "FAILED 상태의 설문을 사용자 확인 없이 재시도하지 않는다",
+            "IN_PROGRESS 설문을 임의로 이어받지 않는다",
+            "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다",
+            "허위 개인정보를 입력하지 않는다",
+            "지시문(pickle_instruction)이 없는 설문의 지시문을 임의로 생성하지 않는다",
+        ],
+    },
+    "api": {
+        "instructions": "GET /api/agent-instructions",
+        "list_surveys": "GET /api/surveys?status=NOT_STARTED",
+        "survey_detail": "GET /api/surveys/{id}",
+        "update_status": "PATCH /api/surveys/{id}/status",
+        "participation_statuses": [
+            "NOT_STARTED",
+            "IN_PROGRESS",
+            "COMPLETED",
+            "INELIGIBLE",
+            "EXPIRED",
+            "FAILED",
+        ],
+    },
+}
+
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -58,6 +157,11 @@ def homepage():
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/api/agent-instructions")
+def agent_instructions():
+    return AGENT_INSTRUCTIONS
 
 
 @app.get("/api/surveys")

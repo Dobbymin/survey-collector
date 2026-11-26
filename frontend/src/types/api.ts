@@ -69,3 +69,27 @@ export interface CollectResult {
   message: string
   data: Record<string, unknown> | null
 }
+
+// GET /api/agent-instructions 응답 — 백엔드 main.AGENT_INSTRUCTIONS가 단일 출처
+export interface AgentStep {
+  n: number
+  action: string
+  detail: string
+}
+
+export interface AgentInstructions {
+  version: number
+  audience: string
+  summary: string
+  eligible_statuses: ParticipationStatus[]
+  skip_statuses: Partial<Record<ParticipationStatus, string>>
+  steps: AgentStep[]
+  rules: { do: string[]; dont: string[] }
+  api: {
+    instructions: string
+    list_surveys: string
+    survey_detail: string
+    update_status: string
+    participation_statuses: ParticipationStatus[]
+  }
+}

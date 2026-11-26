@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useStats } from '../hooks/useStats'
 import { StatCards } from '../features/dashboard/StatCards'
+import { AgentInstructions } from '../features/dashboard/AgentInstructions'
 import { Empty, Loading, QueryError } from '../components/QueryState'
 
 export function DashboardPage() {
@@ -31,6 +32,9 @@ export function DashboardPage() {
         </p>
       )}
       {data.total === 0 && <Empty message="아직 수집된 설문이 없습니다. 상단의 설문 수집 버튼으로 시작하세요." />}
+      <div className="mt-6">
+        <AgentInstructions />
+      </div>
     </section>
   )
 }

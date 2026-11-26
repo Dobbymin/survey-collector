@@ -12,6 +12,41 @@ def test_health(client):
     assert res.json() == {"status": "ok"}
 
 
+# --- AI Agent 작업 지침(/api/agent-instructions) ---
+def test_agent_instructions_shape(client):
+    res = client.get("/api/agent-instructions")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["version"] == 1
+    assert body["eligible_statuses"] == ["NOT_STARTED"]
+    for key in ("summary", "steps", "rules", "api", "skip_statuses"):
+        assert key in body
+
+
+def test_agent_instructions_steps_cover_full_procedure(client):
+    steps = client.get("/api/agent-instructions").json()["steps"]
+    assert [s["n"] for s in steps] == [1, 2, 3, 4, 5, 6]
+    actions = [s["action"] for s in steps]
+    assert actions == ["지침 확인", "진행 가능한 설문 찾기", "설문별 안내 확인",
+                       "설문 진행", "제출 확인", "결과 기록"]
+    joined = " ".join(s["detail"] for s in steps)
+    # 목록 조회 → 지시문 확인 → 실제 제출 확인 후 기록의 핵심 절차가 모두 담겨야 한다
+    assert "GET /api/surveys?status=NOT_STARTED" in joined
+    assert "pickle_instruction" in joined
+    assert "PATCH /api/surveys/{id}/status" in joined
+
+
+def test_agent_instructions_rules_match_participation_statuses(client):
+    body = client.get("/api/agent-instructions").json()
+    # API의 상태값 목록은 실제 구현(PARTICIPATION_STATUSES)과 동기화되어야 한다
+    assert set(body["api"]["participation_statuses"]) == main.PARTICIPATION_STATUSES
+    assert set(body["skip_statuses"]) == main.PARTICIPATION_STATUSES - {"NOT_STARTED"}
+    # 완료·불가·마감 재진행 금지와 확인 없는 완료 처리 금지가 명시되어야 한다
+    dont = " ".join(body["rules"]["dont"])
+    assert "COMPLETED, INELIGIBLE, EXPIRED" in dont
+    assert "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다" in dont
+
+
 def test_list_response_shape(client):
     make_survey(client, "https://x.com/s/1", "설문 A")
     res = client.get("/api/surveys")
