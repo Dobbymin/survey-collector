@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Survey Archive</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #f5f6f8;
+            color: #20242c;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI",
+                         sans-serif;
+        }
+        header {
+            background: #fff;
+            border-bottom: 1px solid #e8e9ed;
+            padding: 22px max(calc((100% - 1000px) / 2), 24px);
+        }
+        header h1 { margin: 0; font-size: 22px; }
+        header p { margin: 7px 0 0; color: #777; font-size: 14px; }
+        main { max-width: 1000px; margin: 35px auto; padding: 0 20px; }
+        .summary {
+            display: flex;
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        .stat {
+            background: white;
+            border: 1px solid #e8e9ed;
+            border-radius: 12px;
+            padding: 18px 22px;
+            flex: 1;
+        }
+        .stat span { color: #777; font-size: 13px; }
+        .stat strong { display: block; font-size: 25px; margin-top: 7px; }
+        .toolbar { margin-bottom: 18px; }
+        input {
+            width: 100%;
+            padding: 13px 15px;
+            border: 1px solid #ddd;
+            border-radius: 9px;
+            font-size: 15px;
+            background: white;
+        }
+        .list { display: grid; gap: 13px; }
+        .card {
+            background: white;
+            border: 1px solid #e8e9ed;
+            border-radius: 12px;
+            padding: 21px;
+        }
+        .card h2 { font-size: 17px; margin: 0 0 10px; }
+        .description { color: #626875; line-height: 1.6; font-size: 14px; }
+        .meta { color: #9297a1; font-size: 12px; margin-top: 15px; }
+        .actions { display: flex; gap: 10px; margin-top: 17px; flex-wrap: wrap; }
+        .actions a {
+            text-decoration: none;
+            padding: 9px 13px;
+            border-radius: 7px;
+            font-size: 13px;
+            background: #f0f1f4;
+            color: #333;
+        }
+        .actions a.primary { background: #c56a27; color: white; }
+        .empty { text-align: center; color: #888; padding: 50px 0; }
+        footer { text-align: center; color: #aaa; font-size: 12px; padding: 30px; }
+        @media (max-width: 600px) {
+            .summary { flex-direction: column; }
+            main { margin-top: 22px; }
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Survey Archive</h1>
+    <p>AI가 수집하고 정리한 설문조사 아카이브</p>
+</header>
+
+<main>
+    <section class="summary">
+        <div class="stat">
+            <span>전체 설문</span>
+            <strong id="total">-</strong>
+        </div>
+        <div class="stat">
+            <span>진행 중 설문</span>
+            <strong id="active">-</strong>
+        </div>
+    </section>
+
+    <section class="toolbar">
+        <input id="search" type="search" placeholder="설문 제목이나 내용 검색">
+    </section>
+
+    <section id="list" class="list">
+        <p class="empty">설문 정보를 불러오는 중입니다.</p>
+    </section>
+</main>
+
+<footer>Survey Archive · Powered by Hermes Agent</footer>
+
+<script>
+const list = document.getElementById("list");
+const search = document.getElementById("search");
+let timer;
+
+async function loadStats() {
+    const response = await fetch("/api/stats");
+    const data = await response.json();
+    document.getElementById("total").textContent = data.total;
+    document.getElementById("active").textContent = data.active;
+}
+
+function makeLink(label, url, primary = false) {
+    if (!url) return null;
+
+    try {
+        const parsed = new URL(url);
+        if (!["http:", "https:"].includes(parsed.protocol)) return null;
+
+        const link = document.createElement("a");
+        link.href = parsed.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = label;
+        if (primary) link.className = "primary";
+        return link;
+    } catch {
+        return null;
+    }
+}
+
+async function loadSurveys() {
+    list.replaceChildren();
+
+    const params = new URLSearchParams({
+        search: search.value,
+        page: "1",
+        limit: "50"
+    });
+
+    try {
+        const response = await fetch(`/api/surveys?${params}`);
+        if (!response.ok) throw new Error("API request failed");
+
+        const data = await response.json();
+
+        if (data.items.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "empty";
+            empty.textContent = "등록된 설문이 없습니다.";
+            list.appendChild(empty);
+            return;
+        }
+
+        for (const survey of data.items) {
+            const card = document.createElement("article");
+            card.className = "card";
+
+            const title = document.createElement("h2");
+            title.textContent = survey.title || "제목 없는 설문";
+
+            const description = document.createElement("p");
+            description.className = "description";
+            description.textContent = survey.description || "";
+
+            const meta = document.createElement("div");
+            meta.className = "meta";
+            meta.textContent =
+                `마감일: ${survey.deadline || "미정"} · 수집일: ${survey.collected_at || "-"}`;
+
+            const actions = document.createElement("div");
+            actions.className = "actions";
+
+            const participation = makeLink("설문 참여하기", survey.survey_url, true);
+            const source = makeLink("원본 게시물", survey.source_url);
+
+            if (participation) actions.appendChild(participation);
+            if (source) actions.appendChild(source);
+
+            card.append(title, description, meta, actions);
+            list.appendChild(card);
+        }
+    } catch (error) {
+        const message = document.createElement("p");
+        message.className = "empty";
+        message.textContent = "설문 정보를 불러오지 못했습니다.";
+        list.appendChild(message);
+    }
+}
+
+search.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(loadSurveys, 300);
+});
+
+loadStats();
+loadSurveys();
+</script>
+</body>
+</html>
