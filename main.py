@@ -145,32 +145,61 @@ def update_status(survey_id: int, request: StatusUpdateRequest):
             detail="participation_status 또는 participation_notes 중 하나는 필요합니다",
         )
 
-    sets = ["updated_at = CURRENT_TIMESTAMP"]
-    params: list = []
-
-    if request.participation_status is not None:
-        sets.append("participation_status = ?")
-        params.append(request.participation_status)
-        if request.participation_status == "IN_PROGRESS":
-            sets.append(
-                "participation_started_at = COALESCE(participation_started_at, CURRENT_TIMESTAMP)"
-            )
-        elif request.participation_status == "COMPLETED":
-            sets.append("participation_completed_at = CURRENT_TIMESTAMP")
-
-    if request.participation_notes is not None:
-        sets.append("participation_notes = ?")
-        params.append(request.participation_notes)
-
-    params.append(survey_id)
-
+    # 시간 기록 정책:
+    # - participation_started_at: 처음 IN_PROGRESS에 진입한 시각(이후 유지)
+    # - participation_completed_at: COMPLETED에 (재)진입한 시각. COMPLETED에서
+    #   다른 상태로 나가면 NULL로 정리해 상태와 항상 일치시킨다.
+    # - updated_at: 실제 변경이 있을 때만 갱신한다. 같은 값 재요청은 기록하지 않는다.
     with get_db() as conn:
-        cursor = conn.execute(
+        current = conn.execute(
+            "SELECT participation_status, participation_notes FROM surveys WHERE id = ?",
+            (survey_id,),
+        ).fetchone()
+        if current is None:
+            raise HTTPException(status_code=404, detail="Survey not found")
+
+        status_changed = (
+            request.participation_status is not None
+            and request.participation_status != current["participation_status"]
+        )
+        notes_changed = (
+            request.participation_notes is not None
+            and request.participation_notes != current["participation_notes"]
+        )
+
+        if not status_changed and not notes_changed:
+            row = conn.execute(
+                "SELECT * FROM surveys WHERE id = ?",
+                (survey_id,),
+            ).fetchone()
+            return dict(row)
+
+        sets = ["updated_at = CURRENT_TIMESTAMP"]
+        params: list = []
+
+        if status_changed:
+            new_status = request.participation_status
+            assert new_status is not None
+            sets.append("participation_status = ?")
+            params.append(new_status)
+            if new_status == "IN_PROGRESS":
+                sets.append(
+                    "participation_started_at = COALESCE(participation_started_at, CURRENT_TIMESTAMP)"
+                )
+            if new_status == "COMPLETED":
+                sets.append("participation_completed_at = CURRENT_TIMESTAMP")
+            elif current["participation_status"] == "COMPLETED":
+                sets.append("participation_completed_at = NULL")
+
+        if notes_changed:
+            sets.append("participation_notes = ?")
+            params.append(request.participation_notes)
+
+        params.append(survey_id)
+        conn.execute(
             f"UPDATE surveys SET {', '.join(sets)} WHERE id = ?",
             params,
         )
-        if cursor.rowcount == 0:
-            raise HTTPException(status_code=404, detail="Survey not found")
 
         row = conn.execute(
             "SELECT * FROM surveys WHERE id = ?",
