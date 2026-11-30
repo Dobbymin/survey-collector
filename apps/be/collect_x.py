@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,6 +38,9 @@ MAX_FAILED_ATTEMPTS = 3
 # 남은 분석을 중단하고, 해당 게시물은 캐시에 기록하지 않아 다음 실행에서 다시 분석한다.
 HERMES_RETRY_DELAYS = (30, 90)
 SEARCH_TIMEOUT_SEC = 60
+# X 호출(소스) 사이 간격(초). XActions 문서 권장(요청 간 2초 이상): 한 세션이 작업별로
+# 15분에 약 50회 GraphQL 호출이 가능하며, 연속 호출 버스트는 Cloudflare 봇 감지(403)를 부른다.
+X_REQUEST_INTERVAL_SEC = 2.0
 
 _STATUS_ID_RE = re.compile(r"/status/(\d+)")
 _SECRET_PATTERNS = (
@@ -407,6 +411,8 @@ def run_collection(
                 ]
 
                 for idx, (source_label, fetcher) in enumerate(sources, start=1):
+                    if idx > 1 and X_REQUEST_INTERVAL_SEC > 0:
+                        time.sleep(X_REQUEST_INTERVAL_SEC)
                     try:
                         res = fetcher()
                     except Exception as exc:
