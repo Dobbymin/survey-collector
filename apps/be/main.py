@@ -1,6 +1,5 @@
 import sqlite3
 import subprocess
-from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
@@ -10,10 +9,8 @@ from pydantic import BaseModel, Field
 
 from collect import extract_survey, generate_pickle_instruction, save_survey
 
-BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "surveys.db"
-STATIC_DIR = BASE_DIR / "static"
-DIST_DIR = BASE_DIR / "frontend" / "dist"
+from settings import DB_PATH, STATIC_DIR
+from settings import FE_DIST_DIR as DIST_DIR
 
 app = FastAPI(
     title="Survey Collector API",

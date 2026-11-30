@@ -1,7 +1,6 @@
 import sqlite3
-from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "surveys.db"
+from settings import DB_PATH
 
 SCHEMA_SQL = """
     CREATE TABLE IF NOT EXISTS surveys (
@@ -29,6 +28,7 @@ def init_db(conn: sqlite3.Connection) -> None:
 
 
 if __name__ == "__main__":
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(DB_PATH) as conn:
         init_db(conn)
     print(f"Database initialized: {DB_PATH}")

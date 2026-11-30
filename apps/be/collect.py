@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
-DB_PATH = Path(__file__).resolve().parent / "surveys.db"
+from settings import DB_PATH
 
 
 # deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.

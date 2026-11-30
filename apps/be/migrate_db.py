@@ -1,9 +1,7 @@
 import sqlite3
-from pathlib import Path
 
 from collect import normalize_deadline
-
-DB_PATH = Path(__file__).resolve().parent / "surveys.db"
+from settings import DB_PATH
 
 # 기존 데이터는 절대 건드리지 않는다: 존재하지 않는 컬럼만 ADD COLUMN 한다.
 new_columns = {

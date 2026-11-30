@@ -14,12 +14,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import collect
+import settings
 
 BASE_DIR = Path(__file__).resolve().parent
 NODE_BIN = "/root/.hermes/tools/node-26.12.1-linux-x64/bin/node"
-X_SEARCH_SCRIPT = BASE_DIR / "x_search.mjs"
+X_SEARCH_SCRIPT = BASE_DIR / "scripts" / "x_search.mjs"
 
-DATA_DIR = BASE_DIR / "data"
+DATA_DIR = settings.DATA_DIR
 CACHE_PATH = DATA_DIR / "x_cache.json"
 RAW_DIR = DATA_DIR / "x_raw"
 LOCK_PATH = DATA_DIR / "collect_x.lock"
