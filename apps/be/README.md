@@ -36,3 +36,14 @@ uv add <pkg> / uv add --dev <pkg>
 | `FE_DIST_DIR` | `apps/fe/dist` |
 
 `data/`(DB, 백업, `x_cache.json`, `x_raw/`, lock)는 git에서 제외된다.
+
+## 운영 트러블슈팅
+
+수집 결과는 `journalctl -u survey-collector-x.service`의 마지막 JSON 한 줄(summary)로 확인한다.
+
+| 증상 (summary) | 원인 | 조치 |
+|------|------|------|
+| `rate_limited: true`, `deferred > 0` | Hermes의 LLM 공급자가 HTTP 429 반환 | 조치 불필요. 30s/90s 백오프 후에도 막히면 남은 게시물은 캐시에 기록하지 않고 다음 실행에서 재분석한다. 분석이 0건이면 exit 1. 자주 반복되면 `hermes fallback add`로 백업 공급자 추가 |
+| `keyword_errors`에 `HTTP 403 ... UserByRestId` | X 세션 쿠키 만료 (`following` 소스만 실패, 키워드·계정 검색은 계속 동작) | 브라우저에서 x.com 쿠키(`auth_token`, `ct0`)를 내보낸 뒤 `xactions login --cookies-file <파일>` → `xactions doctor`로 "Session valid" 확인 후 파일 삭제 |
+| `auth_error: true` | 세션이 완전히 무효 | 위와 동일 |
+| `failed > 0`, `JSONDecodeError` | Hermes가 두 번 연속 JSON이 아닌 답을 반환 | 게시물별 최대 3회(`MAX_FAILED_ATTEMPTS`)까지 다음 실행에서 자동 재시도 |
