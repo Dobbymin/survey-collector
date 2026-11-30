@@ -2,6 +2,7 @@ import json
 import re
 import sqlite3
 import subprocess
+import time
 import urllib.error
 import urllib.request
 from datetime import date, timedelta
@@ -9,6 +10,42 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from settings import DB_PATH
+
+HERMES_TIMEOUT_SEC = 180
+# Hermes가 LLM 공급자의 rate limit(HTTP 429)으로 요청을 포기했을 때 출력하는 문구.
+# 비정상 종료(returncode != 0)일 때만 검사한다: 정상 응답 본문에 우연히 섞인 문구는 무시.
+_RATE_LIMIT_RE = re.compile(r"HTTP 429|rate[- ]limited|Too Many Requests", re.IGNORECASE)
+
+
+class HermesRateLimitError(RuntimeError):
+    """Hermes의 LLM 공급자가 rate limit으로 요청을 처리하지 못했다 (일시적 장애)."""
+
+
+def run_hermes(prompt, *, retry_delays=(), sleep=time.sleep):
+    """`hermes -z <prompt>`를 실행하고 stdout을 반환한다.
+
+    - rate limit으로 실패하면 retry_delays(초)만큼 기다리며 재시도하고,
+      모두 실패하면 HermesRateLimitError를 던진다.
+    - 그 밖의 비정상 종료는 CalledProcessError, 시간 초과는 TimeoutExpired.
+    """
+    for attempt in range(len(retry_delays) + 1):
+        proc = subprocess.run(
+            ["hermes", "-z", prompt],
+            capture_output=True,
+            text=True,
+            timeout=HERMES_TIMEOUT_SEC,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return proc.stdout
+        output = f"{proc.stdout or ''}\n{proc.stderr or ''}"
+        if not _RATE_LIMIT_RE.search(output):
+            raise subprocess.CalledProcessError(proc.returncode, proc.args, proc.stdout, proc.stderr)
+        if attempt < len(retry_delays):
+            sleep(retry_delays[attempt])
+    raise HermesRateLimitError(
+        f"Hermes provider rate-limited (HTTP 429) after {len(retry_delays) + 1} attempt(s)"
+    )
 
 
 # deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.
@@ -251,7 +288,7 @@ def _normalize_survey_item(raw: dict) -> dict | None:
     return item
 
 
-def extract_surveys(source_url, source_text) -> list[dict]:
+def extract_surveys(source_url, source_text, *, retry_delays=()) -> list[dict]:
     """X 게시물에서 하나 이상의 설문조사 정보를 추출해 리스트로 반환한다."""
     prompt = f"""
 다음 X 게시물이 실제 설문조사(리서치·만족도 조사·사용자 피드백 등) 모집 글인지 분석하고, 아래 JSON 형식으로만 답해.
@@ -287,15 +324,11 @@ survey_url에는 외부 설문 URL 문자열만 넣고, 마크다운 링크 형�
 {source_text}
 """
 
-    result = subprocess.run(
-        ["hermes", "-z", prompt],
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=True,
-    )
-
-    data = _parse_json_object(result.stdout)
+    # LLM이 가끔 JSON 대신 설명문만 돌려준다: 같은 프롬프트로 한 번 더 요청한다.
+    try:
+        data = _parse_json_object(run_hermes(prompt, retry_delays=retry_delays))
+    except json.JSONDecodeError:
+        data = _parse_json_object(run_hermes(prompt, retry_delays=retry_delays))
     if not _normalize_is_survey(data.get("is_survey")):
         return []
 
@@ -341,14 +374,7 @@ def generate_pickle_instruction(survey):
 출력은 지시문 본문만. 코드블록이나 추가 설명은 넣지 마.
 """
 
-    result = subprocess.run(
-        ["hermes", "-z", prompt],
-        capture_output=True,
-        text=True,
-        timeout=180,
-        check=True,
-    )
-    return result.stdout.strip()
+    return run_hermes(prompt).strip()
 
 
 def save_survey(

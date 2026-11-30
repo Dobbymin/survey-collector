@@ -60,7 +60,7 @@ def test_dedup_by_post_id_ignoring_query_string(isolated_env, monkeypatch):
         lambda kw, limit=10: {"ok": True, "items": [_tweet("111222333")]} if kw == "설문조사" else {"ok": True, "items": []},
     )
     called = []
-    monkeypatch.setattr(collect, "extract_surveys", lambda url, text: called.append(url) or [])
+    monkeypatch.setattr(collect, "extract_surveys", lambda url, text, **kw: called.append(url) or [])
 
     code, summary = collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
     assert code == 0
@@ -90,7 +90,7 @@ def test_cache_skip_saved_not_survey_and_failed_max_attempts(isolated_env, monke
     monkeypatch.setattr(
         collect,
         "extract_surveys",
-        lambda url, text: analyzed.append((url, text))
+        lambda url, text, **kw: analyzed.append((url, text))
         or [{"is_survey": True, "title": "설문", "survey_url": "https://forms.gle/ok104"}],
     )
 
@@ -113,7 +113,7 @@ def test_dedup_across_keywords(isolated_env, monkeypatch):
         lambda kw, limit=10: {"ok": True, "items": [_tweet("555")]},
     )
     calls = []
-    monkeypatch.setattr(collect, "extract_surveys", lambda url, text: calls.append(url) or [])
+    monkeypatch.setattr(collect, "extract_surveys", lambda url, text, **kw: calls.append(url) or [])
 
     code, summary = collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
     assert code == 0
@@ -165,7 +165,7 @@ def test_extract_success_not_survey_and_exception(isolated_env, monkeypatch):
         lambda kw, limit=10: {"ok": True, "items": items} if kw == "설문조사" else {"ok": True, "items": []},
     )
 
-    def fake_extract(url, text):
+    def fake_extract(url, text, **kw):
         if url.endswith("/201"):
             return [{"is_survey": True, "title": "유효 설문", "survey_url": "https://forms.gle/abc"}]
         if url.endswith("/202"):
@@ -261,7 +261,7 @@ def test_dry_run_skips_save_and_preserves_db_cache_and_raw(isolated_env, monkeyp
     monkeypatch.setattr(
         collect,
         "extract_surveys",
-        lambda url, text: [{"is_survey": True, "title": "설문", "survey_url": "https://forms.gle/ok301"}]
+        lambda url, text, **kw: [{"is_survey": True, "title": "설문", "survey_url": "https://forms.gle/ok301"}]
         if url.endswith("/301")
         else [],
     )
@@ -330,7 +330,7 @@ def test_priority_accounts_following_age_cutoff_and_multi_survey(isolated_env, m
     monkeypatch.setattr(collect_x, "run_x_user_tweets", fake_user_tweets)
     monkeypatch.setattr(collect_x, "run_x_search", lambda kw, limit=10: {"ok": True, "items": []})
 
-    def fake_extract(url, text):
+    def fake_extract(url, text, **kw):
         return [
             {"is_survey": True, "title": "유효1", "survey_url": "https://forms.gle/1", "deadline": "2099-12-31"},
             {"is_survey": True, "title": "유효2", "survey_url": "https://forms.gle/2", "deadline": "2099-12-30"},
@@ -378,7 +378,7 @@ def test_skips_invalid_and_duplicate_survey_urls(isolated_env, monkeypatch):
     )
     monkeypatch.setattr(collect, "resolve_short_url", lambda url: url)
 
-    def fake_extract(url, text):
+    def fake_extract(url, text, **kw):
         if url.endswith("/801"):
             return [{"is_survey": True, "title": "", "survey_url": "https://x.com/foo/status/1"}]
         if url.endswith("/802"):

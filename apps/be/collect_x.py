@@ -33,6 +33,9 @@ MAX_POST_AGE_DAYS = 14
 KEYWORDS = ("설문조사", "설문 참여", "설문조사 사례비")
 SEARCH_LIMIT = 10
 MAX_FAILED_ATTEMPTS = 3
+# Hermes LLM 공급자 rate limit(HTTP 429) 시 재시도 대기(초). 모두 실패하면 이번 실행의
+# 남은 분석을 중단하고, 해당 게시물은 캐시에 기록하지 않아 다음 실행에서 다시 분석한다.
+HERMES_RETRY_DELAYS = (30, 90)
 SEARCH_TIMEOUT_SEC = 60
 
 _STATUS_ID_RE = re.compile(r"/status/(\d+)")
@@ -351,6 +354,8 @@ def run_collection(
         "saved": 0,
         "not_survey": 0,
         "failed": 0,
+        "deferred": 0,
+        "rate_limited": False,
         "last_error": None,
         "keyword_errors": [],
         "auth_error": False,
@@ -455,6 +460,11 @@ def run_collection(
                             summary["skipped_by_limit"] += 1
                             continue
 
+                        if summary["rate_limited"]:
+                            # 공급자가 막힌 상태: 더 두드리지 않고 다음 실행으로 미룬다(캐시 미기록).
+                            summary["deferred"] += 1
+                            continue
+
                         prev_attempts = int((prev_entry or {}).get("attempts") or 0)
                         summary["analyzed"] += 1
                         posted_date = posted_at.astimezone().date() if posted_at else date.today()
@@ -462,7 +472,9 @@ def run_collection(
                         author = (item.get("username") or "").strip() or None
 
                         try:
-                            surveys = collect.extract_surveys(source_url, source_text)
+                            surveys = collect.extract_surveys(
+                                source_url, source_text, retry_delays=HERMES_RETRY_DELAYS
+                            )
                             valid_surveys = []
                             expired_in_post = 0
                             invalid_in_post = 0
@@ -525,6 +537,13 @@ def run_collection(
                                     "updated_at": _now_iso(),
                                     "last_error": None,
                                 }
+                        except collect.HermesRateLimitError as exc:
+                            # 일시적 장애: 실패 횟수(attempts)를 소모하지 않도록 캐시에 기록하지 않는다.
+                            summary["analyzed"] -= 1
+                            summary["deferred"] += 1
+                            summary["rate_limited"] = True
+                            summary["last_error"] = format_safe_error(exc, source_text)
+                            continue
                         except Exception as exc:
                             safe_err = format_safe_error(exc, source_text)
                             cache[post_id] = {
@@ -541,7 +560,14 @@ def run_collection(
                         save_cache_atomic(cache_path, cache)
 
                 all_failed = len(sources) > 0 and len(summary["keyword_errors"]) >= len(sources)
-                exit_code = 1 if (summary["auth_error"] or all_failed or summary["failed"] > 0) else 0
+                # rate limit 자체는 실패가 아니다(다음 실행에서 재시도). 단, 이번 실행에서 분석을
+                # 하나도 못 했다면 공급자 장애가 지속되는 것이므로 실패로 알린다.
+                rate_limited_out = summary["rate_limited"] and summary["analyzed"] == 0
+                exit_code = (
+                    1
+                    if (summary["auth_error"] or all_failed or summary["failed"] > 0 or rate_limited_out)
+                    else 0
+                )
                 print(json.dumps(summary, ensure_ascii=False))
                 return exit_code, summary
             finally:
