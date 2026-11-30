@@ -1,6 +1,14 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
-node_modules/
-frontend/dist/
 .pytest_cache/
+
+# Node / Nx
+node_modules/
+dist/
+.nx/cache/
+.nx/workspace-data/
+
+# Backend runtime data (DB, backups, X cache/raw, ad-hoc outputs)
+apps/be/data/

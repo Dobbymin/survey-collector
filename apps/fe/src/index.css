@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+:root {
+  --surface-canvas: #fafafa;
+  --surface-primary: #ffffff;
+  --surface-sidebar: #f4f4f5;
+  --surface-hover: #f4f4f5;
+
+  --text-primary: #0a0a0a;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+
+  --border-subtle: #e4e4e7;
+  --border-strong: #d4d4d8;
+
+  --action-primary-bg: #111111;
+  --action-primary-hover: #27272a;
+  --action-primary-text: #ffffff;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    background-color: var(--surface-canvas);
+    color: var(--text-primary);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

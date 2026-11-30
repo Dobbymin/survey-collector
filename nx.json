@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "defaultBase": "main",
+  "namedInputs": {
+    "default": ["{projectRoot}/**/*"]
+  },
+  "targetDefaults": {
+    "build": { "cache": true, "inputs": ["default"] },
+    "test": { "cache": true, "inputs": ["default"] },
+    "dev": { "cache": false },
+    "start": { "cache": false }
+  }
+}

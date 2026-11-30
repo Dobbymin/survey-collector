@@ -1,0 +1,23 @@
+[project]
+name = "survey-collector-be"
+version = "0.2.0"
+description = "Survey Collector backend (FastAPI)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "fastapi>=0.165.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "httpx>=0.28.1",
+]
+
+[tool.uv]
+# Flat modules (main.py, collect.py, ...), not an installable package.
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,128 @@
+// 백엔드 FastAPI 응답과 일관성을 유지하는 프론트엔드 타입 정의.
+export const PARTICIPATION_STATUSES = [
+  'NOT_STARTED',
+  'IN_PROGRESS',
+  'COMPLETED',
+  'INELIGIBLE',
+  'EXPIRED',
+  'FAILED',
+] as const
+
+export type ParticipationStatus = (typeof PARTICIPATION_STATUSES)[number]
+
+export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
+
+export function getLocalTodayIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function getProgressStatus(deadlineSort: string | null): ProgressStatus {
+  if (!deadlineSort) return 'UNKNOWN'
+  return deadlineSort < getLocalTodayIso() ? 'CLOSED' : 'OPEN'
+}
+
+export const PROGRESS_LABELS: Record<ProgressStatus, string> = {
+  OPEN: '진행중',
+  CLOSED: '마감',
+  UNKNOWN: '마감 미정',
+}
+
+export const STATUS_LABELS: Record<ParticipationStatus, string> = {
+  NOT_STARTED: '미참여',
+  IN_PROGRESS: '미참여',
+  COMPLETED: '참여 완료',
+  INELIGIBLE: '미참여',
+  EXPIRED: '미참여',
+  FAILED: '미참여',
+}
+
+export type SurveySort = 'recent' | 'deadline' | 'deadline_desc'
+
+export interface SurveyListItem {
+  id: number
+  source_url: string
+  source_author?: string | null
+  source_posted_at?: string | null
+  title: string | null
+  description: string | null
+  survey_url: string | null
+  deadline: string | null
+  deadline_sort: string | null
+  collected_at: string
+  status: string
+  participation_status: ParticipationStatus
+  // 참여 조건 메타데이터 — 1=필요, 0=불필요, null=미확인
+  requires_login: number | null
+  requires_sns_post: number | null
+  sns_post_details: string | null
+  eligibility: string | null
+  personal_data_required: number | null
+  reward: string | null
+}
+
+export interface Survey extends SurveyListItem {
+  source_text: string
+  source_author: string | null
+  source_posted_at: string | null
+  confidence: number | null
+  participation_notes: string | null
+  pickle_instruction: string | null
+  participation_started_at: string | null
+  participation_completed_at: string | null
+  updated_at: string | null
+}
+
+export interface SurveyListResponse {
+  items: SurveyListItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface SurveyStats {
+  total: number
+  active: number
+  not_started: number
+  in_progress: number
+  completed: number
+  ineligible: number
+  expired: number
+  failed: number
+  open_count: number
+  closed_count: number
+  unknown_deadline_count: number
+}
+
+export interface CollectResult {
+  saved: boolean
+  message: string
+  data: Record<string, unknown> | null
+}
+
+// GET /api/agent-instructions 응답 — 백엔드 main.AGENT_INSTRUCTIONS가 단일 출처
+export interface AgentStep {
+  n: number
+  action: string
+  detail: string
+}
+
+export interface AgentInstructions {
+  version: number
+  audience: string
+  summary: string
+  eligible_statuses: ParticipationStatus[]
+  skip_statuses: Partial<Record<ParticipationStatus, string>>
+  steps: AgentStep[]
+  rules: { do: string[]; dont: string[] }
+  api: {
+    instructions: string
+    list_surveys: string
+    survey_detail: string
+    update_status: string
+    participation_statuses: ParticipationStatus[]
+  }
+}

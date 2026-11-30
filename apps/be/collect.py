@@ -1,0 +1,429 @@
+import json
+import re
+import sqlite3
+import subprocess
+import urllib.error
+import urllib.request
+from datetime import date, timedelta
+from pathlib import Path
+from urllib.parse import urljoin, urlparse
+
+from settings import DB_PATH
+
+
+# deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.
+_DEADLINE_SUFFIX = r"(?:\s*\([월화수목금토일]\))?(?:\s+\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?)?(?:\s*까지)?"
+_DEADLINE_PATTERNS = (
+    re.compile(rf"^(\d{{4}})-(\d{{1,2}})-(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
+    re.compile(rf"^(\d{{4}})년\s*(\d{{1,2}})월\s*(\d{{1,2}})일{_DEADLINE_SUFFIX}$"),
+    re.compile(rf"^(\d{{4}})\s*/\s*(\d{{1,2}})\s*/\s*(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
+    re.compile(rf"^(\d{{4}})\s*\.\s*(\d{{1,2}})\s*\.\s*(\d{{1,2}})\.?{_DEADLINE_SUFFIX}$"),
+)
+_YEARLESS_DEADLINE_PATTERNS = (
+    re.compile(rf"^(\d{{1,2}})월\s*(\d{{1,2}})일{_DEADLINE_SUFFIX}$"),
+    re.compile(rf"^(\d{{1,2}})\s*/\s*(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
+    re.compile(rf"^(\d{{1,2}})\s*\.\s*(\d{{1,2}})\.?{_DEADLINE_SUFFIX}$"),
+)
+_TODAY_DEADLINE_RE = re.compile(r"^오늘(?:\s+(?:\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?|자정))?(?:\s*까지)?$")
+
+_X_HOSTS = frozenset({
+    "x.com",
+    "www.x.com",
+    "mobile.x.com",
+    "twitter.com",
+    "www.twitter.com",
+    "mobile.twitter.com",
+})
+_SHORT_URL_HOSTS = frozenset({"t.co", "www.t.co"})
+
+
+def _safe_date(year: int, month: int, day: int) -> date | None:
+    try:
+        return date(year, month, day)
+    except ValueError:
+        # 정규식으로는 걸러지지 않는 잘못된 달력 날짜 (2023-02-29 등)
+        return None
+
+
+def _resolve_yearless_date(month: int, day: int, reference_date: date) -> str | None:
+    year = reference_date.year
+    candidate = _safe_date(year, month, day)
+    if candidate is None:
+        return None
+    if candidate - reference_date < timedelta(days=-180):
+        candidate = _safe_date(year + 1, month, day)
+    elif candidate - reference_date > timedelta(days=180):
+        candidate = _safe_date(year - 1, month, day)
+    return candidate.isoformat() if candidate else None
+
+
+def normalize_deadline(value, reference_date: date | None = None):
+    """자유 텍스트 마감일을 YYYY-MM-DD로 정규화한다.
+
+    연도가 명시된 4가지 형식(선택적 요일/시각 접미사 및 `~` 접두사 포함)을 변환한다.
+    reference_date가 주어지면 연도가 생략된 월/일 형식과 '오늘' 표현도 reference_date 기준으로 해석한다.
+    복수 날짜 문장·잘못된 달력 날짜·빈 값은 None을 반환한다.
+    """
+    if not isinstance(value, str):
+        return None
+
+    text = re.sub(r"^[~\s]+", "", value.strip())
+    if not text:
+        return None
+
+    for pattern in _DEADLINE_PATTERNS:
+        match = pattern.match(text)
+        if match:
+            year, month, day = (int(group) for group in match.groups())
+            parsed = _safe_date(year, month, day)
+            return parsed.isoformat() if parsed else None
+
+    if reference_date is not None:
+        if _TODAY_DEADLINE_RE.match(text):
+            return reference_date.isoformat()
+        for pattern in _YEARLESS_DEADLINE_PATTERNS:
+            match = pattern.match(text)
+            if match:
+                month, day = (int(group) for group in match.groups())
+                return _resolve_yearless_date(month, day, reference_date)
+
+    return None
+
+
+def is_valid_external_survey_url(url: object) -> bool:
+    """http/https 외부 설문 URL인지 검사한다(X/Twitter 게시물 링크 제외)."""
+    if not isinstance(url, str):
+        return False
+    text = url.strip()
+    if not (text.startswith("http://") or text.startswith("https://")):
+        return False
+    host = urlparse(text).netloc.lower()
+    if not host or host in _X_HOSTS:
+        return False
+    return True
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler)
+
+
+def resolve_short_url(url: str | None, timeout: float = 3.0) -> str | None:
+    """t.co 단축 URL만 최대 3홉까지 리다이렉트 해제해 최종 URL을 반환한다."""
+    if not isinstance(url, str) or not url.strip():
+        return url
+    current = url.strip()
+    for _ in range(3):
+        parsed = urlparse(current)
+        if parsed.netloc.lower() not in _SHORT_URL_HOSTS:
+            return current
+        req = urllib.request.Request(
+            current,
+            method="HEAD",
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        location = None
+        try:
+            with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+                location = resp.headers.get("Location")
+        except urllib.error.HTTPError as exc:
+            location = exc.headers.get("Location") if exc.headers else None
+        except Exception:
+            return current
+        if not location:
+            return current
+        next_url = urljoin(current, location.strip())
+        if not (next_url.startswith("http://") or next_url.startswith("https://")):
+            return current
+        current = next_url
+    return current
+
+
+def normalize_url(value):
+    """Markdown 링크가 반환되더라도 URL만 추출한다."""
+    if not value:
+        return None
+
+    match = re.search(r"\((https?://[^)\s]+)\)", value)
+    if match:
+        return match.group(1)
+
+    match = re.search(r"https?://\S+", value)
+    return match.group(0).rstrip(").,]") if match else value.strip()
+
+
+_TRI_STATE_TRUE = frozenset({"true", "yes", "y", "1"})
+_TRI_STATE_FALSE = frozenset({"false", "no", "n", "0"})
+
+
+def tri_state(value):
+    """AI 응답의 true/false/null을 1/0/NULL(미확인)로 변환한다.
+
+    모호한 값은 임의로 판단하지 않고 None(미확인)을 유지한다.
+    """
+    if value is True:
+        return 1
+    if value is False:
+        return 0
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in _TRI_STATE_TRUE:
+            return 1
+        if lowered in _TRI_STATE_FALSE:
+            return 0
+    return None
+
+
+_CORE_SURVEY_FIELDS = ("title", "description", "survey_url", "deadline", "eligibility", "reward")
+_CODE_FENCE_RE = re.compile(r"```(?:json)?\s*\n?(.*?)\n?```", re.DOTALL | re.IGNORECASE)
+
+
+def _parse_json_object(raw_text):
+    """Hermes 응답에서 첫 번째 JSON 객체(dict)를 추출한다."""
+    text = (raw_text or "").strip()
+    if not text:
+        raise json.JSONDecodeError("Empty response", "", 0)
+
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+        raise ValueError("Hermes 응답이 JSON 객체가 아닙니다.")
+    except json.JSONDecodeError:
+        pass
+
+    for match in _CODE_FENCE_RE.finditer(text):
+        fenced = match.group(1).strip()
+        if not fenced:
+            continue
+        try:
+            parsed = json.loads(fenced)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+
+    decoder = json.JSONDecoder()
+    idx = text.find("{")
+    while idx != -1:
+        try:
+            parsed, _ = decoder.raw_decode(text, idx)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+        idx = text.find("{", idx + 1)
+
+    raise json.JSONDecodeError("JSON object not found", "", 0)
+
+
+def _normalize_is_survey(value):
+    """is_survey 값을 엄격한 bool로 정규화한다."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() == "true"
+    return False
+
+
+def _normalize_survey_item(raw: dict) -> dict | None:
+    """개별 설문 객체의 URL·3상태 값을 정규화하고 제목·외부 설문 URL 필수 요건을 검사한다."""
+    if not isinstance(raw, dict):
+        return None
+
+    item = dict(raw)
+    title = item.get("title")
+    if not isinstance(title, str) or not title.strip():
+        return None
+    item["title"] = title.strip()
+
+    item["survey_url"] = normalize_url(item.get("survey_url"))
+    if not is_valid_external_survey_url(item["survey_url"]):
+        return None
+
+    for key in ("requires_login", "requires_sns_post", "personal_data_required"):
+        item[key] = tri_state(item.get(key))
+
+    item["is_survey"] = True
+    return item
+
+
+def extract_surveys(source_url, source_text) -> list[dict]:
+    """X 게시물에서 하나 이상의 설문조사 정보를 추출해 리스트로 반환한다."""
+    prompt = f"""
+다음 X 게시물이 실제 설문조사(리서치·만족도 조사·사용자 피드백 등) 모집 글인지 분석하고, 아래 JSON 형식으로만 답해.
+마크다운 코드블록이나 설명은 넣지 마.
+다음 항목은 설문이 아니므로 반드시 is_survey=false, surveys=[] 로 반환해:
+- 성격/심리/최애 테스트(Quotev 등), 밸런스 게임(예: A vs B 투표), 단순 팬덤/인기 투표
+- 외부 설문 참여 링크(구글폼, 네이버폼, 설문 페이지 등)가 없거나 x.com 링크만 있는 글
+- 명확한 설문 제목을 추출할 수 없는 잡담·홍보 글
+게시물에 유효한 설문조사가 여러 개(모음 글·목록·타래 등) 포함되어 있으면 surveys 배열에 각각 별도 객체로 모두 분리해 담아.
+확실하지 않은 값은 null로 반환해.
+survey_url에는 외부 설문 URL 문자열만 넣고, 마크다운 링크 형식이나 x.com URL은 넣지 마.
+
+{{
+  "is_survey": true 또는 false,
+  "surveys": [
+    {{
+      "title": "설문 제목 또는 null",
+      "description": "설문 내용 요약 또는 null",
+      "survey_url": "설문 참여 URL 또는 null",
+      "deadline": "마감일 또는 null",
+      "requires_login": "로그인 필요 여부: true / false / null(게시물에서 확인 불가)",
+      "requires_sns_post": "SNS 게시(리트윗 등) 필요 여부: true / false / null(확인 불가)",
+      "sns_post_details": "SNS 게시 플랫폼과 상세 조건 문자열 또는 null",
+      "eligibility": "참여 대상·자격 조건 문자열 또는 null",
+      "personal_data_required": "개인정보 제공(민감정보 포함) 요구 여부: true / false / null(확인 불가)",
+      "reward": "참여 보상과 지급 조건 문자열 또는 null"
+    }}
+  ]
+}}
+
+게시물 URL: {source_url}
+게시물 본문:
+{source_text}
+"""
+
+    result = subprocess.run(
+        ["hermes", "-z", prompt],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+
+    data = _parse_json_object(result.stdout)
+    if not _normalize_is_survey(data.get("is_survey")):
+        return []
+
+    raw_items = data.get("surveys") if isinstance(data.get("surveys"), list) else [data]
+    normalized = []
+    for raw_item in raw_items:
+        item = _normalize_survey_item(raw_item)
+        if item is not None:
+            normalized.append(item)
+    return normalized
+
+
+def extract_survey(source_url, source_text):
+    items = extract_surveys(source_url, source_text)
+    if not items:
+        return {"is_survey": False}
+    return items[0]
+
+
+def generate_pickle_instruction(survey):
+    """저장된 설문을 Pickle Agent에 전달할 작업 지시문으로 변환한다.
+
+    실제 응답 생성이 아니라 지시문 작성이다. 참여는 Pickle/사용자가 수행한다.
+    """
+    prompt = f"""
+다음 설문조사 정보를 바탕으로 Pickle AI Agent가 설문 참여 작업을 수행할 수 있게 하는 작업 지시문을 작성해.
+
+지시문에는 다음을 포함해:
+- 설문 제목과 목적 요약
+- 참여 URL
+- 참여 시 확인해야 할 주요 항목 (게시물 내용 기반 추정은 "추정"이라고 표시)
+- 마감일
+- 주의사항: 허위 개인정보를 입력하지 말고, 실제 정보로만 응답할 것
+- 마지막에 실제 제출 완료 여부를 확인한 후 보고할 것
+
+설문 제목: {survey.get("title") or "제목 없음"}
+설명: {survey.get("description") or "없음"}
+참여 URL: {survey.get("survey_url") or "없음"}
+마감일: {survey.get("deadline") or "미정"}
+원본 게시물:
+{survey.get("source_text") or ""}
+
+출력은 지시문 본문만. 코드블록이나 추가 설명은 넣지 마.
+"""
+
+    result = subprocess.run(
+        ["hermes", "-z", prompt],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def save_survey(
+    source_url,
+    source_text,
+    data,
+    *,
+    source_author=None,
+    source_posted_at=None,
+    reference_date=None,
+):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO surveys (
+                source_url, source_text, source_author, source_posted_at,
+                title, description, survey_url, deadline, deadline_sort,
+                collected_at,
+                requires_login, requires_sns_post, sns_post_details,
+                eligibility, personal_data_required, reward
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(source_url) DO UPDATE SET
+                source_text = excluded.source_text,
+                source_author = COALESCE(excluded.source_author, surveys.source_author),
+                source_posted_at = COALESCE(excluded.source_posted_at, surveys.source_posted_at),
+                title = excluded.title,
+                description = excluded.description,
+                survey_url = excluded.survey_url,
+                deadline = excluded.deadline,
+                deadline_sort = excluded.deadline_sort,
+                requires_login = excluded.requires_login,
+                requires_sns_post = excluded.requires_sns_post,
+                sns_post_details = excluded.sns_post_details,
+                eligibility = excluded.eligibility,
+                personal_data_required = excluded.personal_data_required,
+                reward = excluded.reward
+            """,
+            (
+                source_url,
+                source_text,
+                source_author,
+                source_posted_at,
+                data.get("title"),
+                data.get("description"),
+                data.get("survey_url"),
+                data.get("deadline"),
+                normalize_deadline(data.get("deadline"), reference_date=reference_date),
+                data.get("requires_login"),
+                data.get("requires_sns_post"),
+                data.get("sns_post_details"),
+                data.get("eligibility"),
+                data.get("personal_data_required"),
+                data.get("reward"),
+            ),
+        )
+
+
+def main():
+    source_url = input("X 게시물 URL: ").strip()
+    source_text = input("게시물 본문: ").strip()
+
+    if not source_url or not source_text:
+        raise SystemExit("URL과 게시물 본문을 모두 입력해야 합니다.")
+
+    data = extract_survey(source_url, source_text)
+
+    if not data.get("is_survey"):
+        print("설문조사 게시물로 판별되지 않아 저장하지 않았습니다.")
+        return
+
+    save_survey(source_url, source_text, data)
+    print("저장 완료:")
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()

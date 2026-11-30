@@ -1,0 +1,15 @@
+{
+  "name": "@survey-collector/be",
+  "private": true,
+  "version": "0.2.0",
+  "description": "FastAPI backend. Python deps are managed by uv (pyproject.toml); this file only exposes Nx targets.",
+  "scripts": {
+    "setup": "uv sync --frozen",
+    "dev": "uv run uvicorn main:app --reload --port 8000",
+    "start": "uv run uvicorn main:app --host 127.0.0.1 --port 8000",
+    "test": "uv run pytest -q",
+    "collect:x": "uv run python collect_x.py",
+    "db:init": "uv run python init_db.py",
+    "db:migrate": "uv run python migrate_db.py"
+  }
+}
