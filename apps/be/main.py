@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from collect import extract_survey, generate_pickle_instruction, save_survey
+from collect import HermesRateLimitError, extract_survey, generate_pickle_instruction, save_survey
 
 from settings import DB_PATH, STATIC_DIR
 from settings import FE_DIST_DIR as DIST_DIR
@@ -328,6 +328,12 @@ def create_instruction(survey_id: int):
         instruction = generate_pickle_instruction(dict(row))
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Hermes request timed out")
+    except HermesRateLimitError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI 공급자 요청 한도 초과(429). 잠시 후 다시 시도하세요.",
+            headers={"Retry-After": "60"},
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"AI instruction failed: {exc}")
 
@@ -360,6 +366,12 @@ def collect_survey(request: CollectRequest):
         )
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Hermes request timed out")
+    except HermesRateLimitError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI 공급자 요청 한도 초과(429). 잠시 후 다시 시도하세요.",
+            headers={"Retry-After": "60"},
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"AI extraction failed: {exc}")
 
