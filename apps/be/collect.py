@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 from settings import DB_PATH
+from survey_meta import derive_has_reward, dump_platforms, normalize_sns_platforms, survey_url_key
 
 HERMES_TIMEOUT_SEC = 180
 # Hermes가 LLM 공급자의 rate limit(HTTP 429)으로 요청을 포기했을 때 출력하는 문구.
@@ -71,7 +72,8 @@ _X_HOSTS = frozenset({
     "www.twitter.com",
     "mobile.twitter.com",
 })
-_SHORT_URL_HOSTS = frozenset({"t.co", "www.t.co"})
+# 단축 URL: 해제한 최종 URL로 중복을 판별한다 (forms.gle → docs.google.com/forms/...).
+_SHORT_URL_HOSTS = frozenset({"t.co", "www.t.co", "forms.gle", "naver.me", "bit.ly", "www.bit.ly"})
 
 
 def _safe_date(year: int, month: int, day: int) -> date | None:
@@ -148,8 +150,18 @@ class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
 _NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirectHandler)
 
 
+def _head_location(url: str, timeout: float) -> str | None:
+    """HEAD 요청의 Location 헤더(리다이렉트 대상). 테스트에서 네트워크를 막기 위해 분리."""
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
+            return resp.headers.get("Location")
+    except urllib.error.HTTPError as exc:
+        return exc.headers.get("Location") if exc.headers else None
+
+
 def resolve_short_url(url: str | None, timeout: float = 3.0) -> str | None:
-    """t.co 단축 URL만 최대 3홉까지 리다이렉트 해제해 최종 URL을 반환한다."""
+    """단축 URL(_SHORT_URL_HOSTS)을 최대 3홉까지 리다이렉트 해제해 최종 URL을 반환한다."""
     if not isinstance(url, str) or not url.strip():
         return url
     current = url.strip()
@@ -157,17 +169,8 @@ def resolve_short_url(url: str | None, timeout: float = 3.0) -> str | None:
         parsed = urlparse(current)
         if parsed.netloc.lower() not in _SHORT_URL_HOSTS:
             return current
-        req = urllib.request.Request(
-            current,
-            method="HEAD",
-            headers={"User-Agent": "Mozilla/5.0"},
-        )
-        location = None
         try:
-            with _NO_REDIRECT_OPENER.open(req, timeout=timeout) as resp:
-                location = resp.headers.get("Location")
-        except urllib.error.HTTPError as exc:
-            location = exc.headers.get("Location") if exc.headers else None
+            location = _head_location(current, timeout)
         except Exception:
             return current
         if not location:
@@ -284,6 +287,13 @@ def _normalize_survey_item(raw: dict) -> dict | None:
     for key in ("requires_login", "requires_sns_post", "personal_data_required"):
         item[key] = tri_state(item.get(key))
 
+    # 보상 여부는 항상 1/0으로 확정한다.
+    item["has_reward"] = derive_has_reward(item.get("has_reward"), item.get("reward"))
+    # SNS/유튜브: 정규화한 플랫폼 목록. 플랫폼이 있으면 SNS 활동이 필요한 것이다.
+    item["sns_platforms"] = normalize_sns_platforms(item.get("sns_platforms"), item.get("sns_post_details"))
+    if item["sns_platforms"]:
+        item["requires_sns_post"] = 1
+
     item["is_survey"] = True
     return item
 
@@ -300,6 +310,12 @@ def extract_surveys(source_url, source_text, *, retry_delays=()) -> list[dict]:
 게시물에 유효한 설문조사가 여러 개(모음 글·목록·타래 등) 포함되어 있으면 surveys 배열에 각각 별도 객체로 모두 분리해 담아.
 확실하지 않은 값은 null로 반환해.
 survey_url에는 외부 설문 URL 문자열만 넣고, 마크다운 링크 형식이나 x.com URL은 넣지 마.
+판단 기준:
+- has_reward: 보상이 언급되면 true, 언급이 없거나 무보상이라고 하면 false. 절대 null로 두지 마.
+- requires_login: "로그인 필요", "회원가입 후 참여", "카카오/네이버/구글 계정 필요", "본인인증", "홈페이지 회원만" 등이면 true.
+  "비회원 참여 가능", "로그인 없이" 등이면 false. 게시물에 단서가 없으면 null(추측 금지).
+- requires_sns_post / sns_platforms: 팔로우·리트윗(리포스트)·좋아요·댓글·구독·공유·인증 캡처 등 SNS나 유튜브 활동이
+  참여·보상 조건이면 true와 해당 플랫폼. 유튜브 구독·시청·댓글이 필요하면 반드시 youtube를 넣어.
 
 {{
   "is_survey": true 또는 false,
@@ -309,12 +325,14 @@ survey_url에는 외부 설문 URL 문자열만 넣고, 마크다운 링크 형�
       "description": "설문 내용 요약 또는 null",
       "survey_url": "설문 참여 URL 또는 null",
       "deadline": "마감일 또는 null",
-      "requires_login": "로그인 필요 여부: true / false / null(게시물에서 확인 불가)",
-      "requires_sns_post": "SNS 게시(리트윗 등) 필요 여부: true / false / null(확인 불가)",
-      "sns_post_details": "SNS 게시 플랫폼과 상세 조건 문자열 또는 null",
+      "requires_login": "로그인 필요 여부: true / false / null",
+      "requires_sns_post": "SNS·유튜브 활동(리트윗, 팔로우, 구독, 좋아요, 댓글, 인증 캡처 등) 필요 여부: true / false / null",
+      "sns_platforms": ["필요한 플랫폼만: x, instagram, youtube, facebook, tiktok, threads, naver_blog, kakao, other 중에서. 없으면 []"],
+      "sns_post_details": "플랫폼별 필요한 활동 상세 문자열 또는 null",
       "eligibility": "참여 대상·자격 조건 문자열 또는 null",
       "personal_data_required": "개인정보 제공(민감정보 포함) 요구 여부: true / false / null(확인 불가)",
-      "reward": "참여 보상과 지급 조건 문자열 또는 null"
+      "has_reward": "참여 보상(사례비·상품권·기프티콘·경품 추첨 등) 유무: true 또는 false (null 금지)",
+      "reward": "참여 보상 내용과 지급 조건 문자열 또는 null"
     }}
   ]
 }}
@@ -377,6 +395,15 @@ def generate_pickle_instruction(survey):
     return run_hermes(prompt).strip()
 
 
+class DuplicateSurveyError(Exception):
+    """같은 설문(survey_url_key 일치)이 다른 게시물로 이미 저장되어 있다."""
+
+    def __init__(self, existing_id, key):
+        super().__init__(f"duplicate survey (existing id={existing_id}, key={key})")
+        self.existing_id = existing_id
+        self.key = key
+
+
 def save_survey(
     source_url,
     source_text,
@@ -386,51 +413,78 @@ def save_survey(
     source_posted_at=None,
     reference_date=None,
 ):
+    """설문을 저장한다. 같은 게시물(source_url)은 갱신하고, 같은 설문이 다른 게시물로
+    이미 있으면 DuplicateSurveyError를 던진다 (중복 수집 금지, DB UNIQUE 인덱스로 이중 보장)."""
+    key = survey_url_key(data.get("survey_url"))
+    has_reward = data.get("has_reward")
+    if has_reward not in (0, 1):
+        has_reward = derive_has_reward(has_reward, data.get("reward"))
+    platforms = normalize_sns_platforms(data.get("sns_platforms"), data.get("sns_post_details"))
+    requires_sns_post = 1 if platforms else data.get("requires_sns_post")
+
     with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            """
-            INSERT INTO surveys (
-                source_url, source_text, source_author, source_posted_at,
-                title, description, survey_url, deadline, deadline_sort,
-                collected_at,
-                requires_login, requires_sns_post, sns_post_details,
-                eligibility, personal_data_required, reward
+        if key:
+            row = conn.execute(
+                "SELECT id, source_url FROM surveys WHERE survey_url_key = ?", (key,)
+            ).fetchone()
+            if row and row[1] != source_url:
+                raise DuplicateSurveyError(row[0], key)
+        try:
+            conn.execute(
+                """
+                INSERT INTO surveys (
+                    source_url, source_text, source_author, source_posted_at,
+                    title, description, survey_url, survey_url_key, deadline, deadline_sort,
+                    collected_at,
+                    requires_login, requires_sns_post, sns_post_details, sns_platforms,
+                    eligibility, personal_data_required, has_reward, reward
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(source_url) DO UPDATE SET
+                    source_text = excluded.source_text,
+                    source_author = COALESCE(excluded.source_author, surveys.source_author),
+                    source_posted_at = COALESCE(excluded.source_posted_at, surveys.source_posted_at),
+                    title = excluded.title,
+                    description = excluded.description,
+                    survey_url = excluded.survey_url,
+                    survey_url_key = excluded.survey_url_key,
+                    deadline = excluded.deadline,
+                    deadline_sort = excluded.deadline_sort,
+                    requires_login = excluded.requires_login,
+                    requires_sns_post = excluded.requires_sns_post,
+                    sns_post_details = excluded.sns_post_details,
+                    sns_platforms = excluded.sns_platforms,
+                    eligibility = excluded.eligibility,
+                    personal_data_required = excluded.personal_data_required,
+                    has_reward = excluded.has_reward,
+                    reward = excluded.reward
+                """,
+                (
+                    source_url,
+                    source_text,
+                    source_author,
+                    source_posted_at,
+                    data.get("title"),
+                    data.get("description"),
+                    data.get("survey_url"),
+                    key,
+                    data.get("deadline"),
+                    normalize_deadline(data.get("deadline"), reference_date=reference_date),
+                    data.get("requires_login"),
+                    requires_sns_post,
+                    data.get("sns_post_details"),
+                    dump_platforms(platforms),
+                    data.get("eligibility"),
+                    data.get("personal_data_required"),
+                    has_reward,
+                    data.get("reward"),
+                ),
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', 'localtime'), ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(source_url) DO UPDATE SET
-                source_text = excluded.source_text,
-                source_author = COALESCE(excluded.source_author, surveys.source_author),
-                source_posted_at = COALESCE(excluded.source_posted_at, surveys.source_posted_at),
-                title = excluded.title,
-                description = excluded.description,
-                survey_url = excluded.survey_url,
-                deadline = excluded.deadline,
-                deadline_sort = excluded.deadline_sort,
-                requires_login = excluded.requires_login,
-                requires_sns_post = excluded.requires_sns_post,
-                sns_post_details = excluded.sns_post_details,
-                eligibility = excluded.eligibility,
-                personal_data_required = excluded.personal_data_required,
-                reward = excluded.reward
-            """,
-            (
-                source_url,
-                source_text,
-                source_author,
-                source_posted_at,
-                data.get("title"),
-                data.get("description"),
-                data.get("survey_url"),
-                data.get("deadline"),
-                normalize_deadline(data.get("deadline"), reference_date=reference_date),
-                data.get("requires_login"),
-                data.get("requires_sns_post"),
-                data.get("sns_post_details"),
-                data.get("eligibility"),
-                data.get("personal_data_required"),
-                data.get("reward"),
-            ),
-        )
+        except sqlite3.IntegrityError as exc:
+            if key and "survey_url_key" in str(exc):
+                row = conn.execute("SELECT id FROM surveys WHERE survey_url_key = ?", (key,)).fetchone()
+                raise DuplicateSurveyError(row[0] if row else None, key) from exc
+            raise
 
 
 def main():

@@ -16,6 +16,7 @@ from pathlib import Path
 
 import collect
 import settings
+from survey_meta import survey_url_key
 
 BASE_DIR = Path(__file__).resolve().parent
 NODE_BIN = "/root/.hermes/tools/node-26.12.1-linux-x64/bin/node"
@@ -112,12 +113,12 @@ def load_existing_post_ids(db_path: Path) -> set[str]:
 
 
 def load_existing_survey_urls(db_path: Path) -> set[str]:
-    """Load normalized non-empty survey_url values already stored in surveys."""
+    """Load duplicate-detection keys (survey_meta.survey_url_key) of stored survey URLs."""
     if not db_path.exists():
         return set()
     with sqlite3.connect(db_path) as conn:
         rows = conn.execute("SELECT survey_url FROM surveys WHERE survey_url IS NOT NULL").fetchall()
-    return {url.strip() for (url,) in rows if isinstance(url, str) and url.strip()}
+    return {key for (url,) in rows if (key := survey_url_key(url))}
 
 
 def load_cache(cache_path: Path) -> dict[str, dict]:
@@ -521,7 +522,8 @@ def run_collection(
                                 if not title_ok or not collect.is_valid_external_survey_url(resolved_url):
                                     invalid_in_post += 1
                                     continue
-                                if resolved_url in existing_survey_urls:
+                                url_key = survey_url_key(resolved_url)
+                                if url_key in existing_survey_urls:
                                     dup_url_in_post += 1
                                     continue
                                 dl_sort = collect.normalize_deadline(s.get("deadline"), reference_date=posted_date)
@@ -529,22 +531,28 @@ def run_collection(
                                     expired_in_post += 1
                                 else:
                                     valid_surveys.append(s)
+                                    # 같은 실행·같은 게시물 안의 중복도 막는다 (dry-run 포함).
+                                    if url_key:
+                                        existing_survey_urls.add(url_key)
 
                             if valid_surveys:
                                 summary["would_save"] += len(valid_surveys)
                                 if not dry_run:
                                     for s_idx, s in enumerate(valid_surveys, start=1):
                                         row_url = source_url if s_idx == 1 else f"{source_url}#survey-{s_idx}"
-                                        collect.save_survey(
-                                            row_url,
-                                            source_text,
-                                            s,
-                                            source_author=author,
-                                            source_posted_at=posted_iso,
-                                            reference_date=posted_date,
-                                        )
-                                        if s.get("survey_url"):
-                                            existing_survey_urls.add(s["survey_url"])
+                                        try:
+                                            collect.save_survey(
+                                                row_url,
+                                                source_text,
+                                                s,
+                                                source_author=author,
+                                                source_posted_at=posted_iso,
+                                                reference_date=posted_date,
+                                            )
+                                        except collect.DuplicateSurveyError:
+                                            # DB 수준 최종 방어(동시 수동 수집 등). 저장하지 않는다.
+                                            summary["skipped_dup_url"] += 1
+                                            continue
                                         summary["saved"] += 1
                                     existing_post_ids.add(post_id)
                                 cache[post_id] = {
