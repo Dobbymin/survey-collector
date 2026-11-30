@@ -41,6 +41,11 @@ SEARCH_TIMEOUT_SEC = 60
 # X 호출(소스) 사이 간격(초). XActions 문서 권장(요청 간 2초 이상): 한 세션이 작업별로
 # 15분에 약 50회 GraphQL 호출이 가능하며, 연속 호출 버스트는 Cloudflare 봇 감지(403)를 부른다.
 X_REQUEST_INTERVAL_SEC = 2.0
+# 실행 1회의 작업 시간 예산(초). 넘으면 새 X 조회·AI 분석을 시작하지 않고 정상 종료한다.
+# 남은 게시물은 캐시에 기록하지 않으므로 다음 실행에서 이어서 처리된다.
+RUN_TIME_BUDGET_SEC = 600
+# 남은 시간이 이보다 적으면 rate limit 재시도 대기(30s/90s)를 생략해 예산 초과를 줄인다.
+MIN_REMAINING_FOR_RETRY_SEC = 120
 
 _STATUS_ID_RE = re.compile(r"/status/(\d+)")
 _SECRET_PATTERNS = (
@@ -333,8 +338,17 @@ def run_collection(
     db_path: Path | None = None,
     dry_run: bool = False,
     max_analyze: int | None = None,
+    time_budget_sec: float | None = RUN_TIME_BUDGET_SEC,
+    clock=time.monotonic,
 ) -> tuple[int, dict]:
-    """Run one locked collection pass. Returns (exit_code, summary)."""
+    """Run one locked collection pass. Returns (exit_code, summary).
+
+    time_budget_sec: None 또는 0 이하면 무제한.
+    """
+    deadline = clock() + time_budget_sec if time_budget_sec and time_budget_sec > 0 else None
+
+    def remaining() -> float:
+        return float("inf") if deadline is None else deadline - clock()
     target_db = db_path if db_path is not None else collect.DB_PATH
     effective_max_analyze = (1 if max_analyze is None else max_analyze) if dry_run else None
     if effective_max_analyze is not None and effective_max_analyze < 1:
@@ -360,6 +374,8 @@ def run_collection(
         "failed": 0,
         "deferred": 0,
         "rate_limited": False,
+        "timed_out": False,
+        "skipped_sources_by_time": 0,
         "last_error": None,
         "keyword_errors": [],
         "auth_error": False,
@@ -411,6 +427,10 @@ def run_collection(
                 ]
 
                 for idx, (source_label, fetcher) in enumerate(sources, start=1):
+                    if remaining() <= 0:
+                        summary["timed_out"] = True
+                        summary["skipped_sources_by_time"] = len(sources) - idx + 1
+                        break
                     if idx > 1 and X_REQUEST_INTERVAL_SEC > 0:
                         time.sleep(X_REQUEST_INTERVAL_SEC)
                     try:
@@ -471,6 +491,12 @@ def run_collection(
                             summary["deferred"] += 1
                             continue
 
+                        if remaining() <= 0:
+                            # 시간 예산 소진: 분석하지 않고 다음 실행으로 미룬다(캐시 미기록).
+                            summary["timed_out"] = True
+                            summary["deferred"] += 1
+                            continue
+
                         prev_attempts = int((prev_entry or {}).get("attempts") or 0)
                         summary["analyzed"] += 1
                         posted_date = posted_at.astimezone().date() if posted_at else date.today()
@@ -478,8 +504,11 @@ def run_collection(
                         author = (item.get("username") or "").strip() or None
 
                         try:
+                            retry_delays = (
+                                HERMES_RETRY_DELAYS if remaining() > MIN_REMAINING_FOR_RETRY_SEC else ()
+                            )
                             surveys = collect.extract_surveys(
-                                source_url, source_text, retry_delays=HERMES_RETRY_DELAYS
+                                source_url, source_text, retry_delays=retry_delays
                             )
                             valid_surveys = []
                             expired_in_post = 0
@@ -596,6 +625,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=None,
         help="Maximum posts to analyze with Hermes during --dry-run (default: 1, >= 1).",
     )
+    parser.add_argument(
+        "--time-budget",
+        type=float,
+        default=RUN_TIME_BUDGET_SEC,
+        help=f"Stop starting new X fetches / AI analyses after this many seconds "
+        f"(default: {RUN_TIME_BUDGET_SEC}; 0 = unlimited).",
+    )
     args = parser.parse_args(argv)
     if args.max_analyze is not None and not args.dry_run:
         parser.error("--max-analyze requires --dry-run")
@@ -608,7 +644,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    exit_code, _ = run_collection(dry_run=args.dry_run, max_analyze=args.max_analyze)
+    exit_code, _ = run_collection(
+        dry_run=args.dry_run, max_analyze=args.max_analyze, time_budget_sec=args.time_budget
+    )
     return exit_code
 
 
