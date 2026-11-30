@@ -8,8 +8,8 @@ function triLabel(value: number | null, positive: string, negative: string): str
 }
 
 function triClass(value: number | null): string {
-  if (value === 1) return 'text-orange-600 font-medium'
-  return 'text-slate-600'
+  if (value === 1) return 'font-medium text-amber-700'
+  return 'text-[var(--text-primary)]'
 }
 
 export function ParticipationConditions({ survey }: { survey: Survey }) {
@@ -44,16 +44,18 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
   ]
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="font-semibold text-slate-800">참여 조건</h2>
-      <p className="mt-1 text-xs text-slate-400">
+    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+      <h2 className="text-sm font-semibold text-[var(--text-primary)]">참여 조건</h2>
+      <p className="mt-1 text-xs text-[var(--text-muted)]">
         미확인 항목은 수집 시점에 판단되지 않은 것입니다. 진행 전에 확인하세요.
       </p>
-      <dl className="mt-3 space-y-2 text-sm">
+      <dl className="mt-4 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] text-sm">
         {rows.map((row) => (
-          <div key={row.label} className="flex gap-2">
-            <dt className="w-28 shrink-0 text-slate-400">{row.label}</dt>
-            <dd className={row.className ?? 'text-slate-700'}>{row.value}</dd>
+          <div key={row.label} className="flex gap-3 py-2">
+            <dt className="w-28 shrink-0 text-xs font-medium text-[var(--text-muted)]">
+              {row.label}
+            </dt>
+            <dd className={row.className ?? 'text-[var(--text-primary)]'}>{row.value}</dd>
           </div>
         ))}
       </dl>

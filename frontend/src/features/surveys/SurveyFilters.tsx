@@ -1,46 +1,81 @@
-import { PARTICIPATION_STATUSES, STATUS_LABELS, type ParticipationStatus, type SurveySort } from '../../types/api'
+import type { ParticipationStatus, ProgressStatus, SurveySort } from '../../types/api'
 import { useUiStore } from '../../stores/uiStore'
+
+const STATUS_TABS: Array<{ value: ParticipationStatus | ''; label: string }> = [
+  { value: '', label: '전체' },
+  { value: 'NOT_STARTED', label: '미참여' },
+  { value: 'COMPLETED', label: '참여 완료' },
+]
 
 export function SurveyFilters() {
   const search = useUiStore((state) => state.search)
   const setSearch = useUiStore((state) => state.setSearch)
   const statusFilter = useUiStore((state) => state.statusFilter)
   const setStatusFilter = useUiStore((state) => state.setStatusFilter)
+  const progressFilter = useUiStore((state) => state.progressFilter)
+  const setProgressFilter = useUiStore((state) => state.setProgressFilter)
   const sort = useUiStore((state) => state.sort)
   const setSort = useUiStore((state) => state.setSort)
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="설문 제목이나 내용 검색"
-        className="min-w-56 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
-      />
-      <select
-        value={statusFilter}
-        onChange={(event) => setStatusFilter(event.target.value as ParticipationStatus | '')}
-        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+    <div className="space-y-2">
+      <div
+        role="tablist"
         aria-label="참여 상태 필터"
+        className="inline-flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-1"
       >
-        <option value="">전체 상태</option>
-        {PARTICIPATION_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {STATUS_LABELS[status]}
-          </option>
-        ))}
-      </select>
-      <select
-        value={sort}
-        onChange={(event) => setSort(event.target.value as SurveySort)}
-        className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-        aria-label="정렬 기준"
-      >
-        <option value="recent">최근 수집순</option>
-        <option value="deadline">마감일순</option>
-        <option value="deadline_desc">마감일 역순</option>
-      </select>
+        {STATUS_TABS.map(({ value, label }) => {
+          const selected = statusFilter === value
+          return (
+            <button
+              key={value || 'ALL'}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setStatusFilter(value)}
+              className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 ${
+                selected
+                  ? 'bg-zinc-900 text-white'
+                  : 'bg-white text-[var(--text-secondary)] hover:bg-[var(--surface-hover)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="설문 제목이나 내용 검색"
+          aria-label="설문 제목 또는 내용 검색"
+          className="min-w-48 flex-1 rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+        />
+        <select
+          value={progressFilter}
+          onChange={(event) => setProgressFilter(event.target.value as ProgressStatus | '')}
+          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          aria-label="진행 상태 필터"
+        >
+          <option value="">전체 진행상태</option>
+          <option value="OPEN">진행중</option>
+          <option value="CLOSED">마감</option>
+          <option value="UNKNOWN">마감 미정</option>
+        </select>
+        <select
+          value={sort}
+          onChange={(event) => setSort(event.target.value as SurveySort)}
+          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          aria-label="정렬 기준"
+        >
+          <option value="recent">최근 수집순</option>
+          <option value="deadline">마감일순</option>
+          <option value="deadline_desc">마감일 역순</option>
+        </select>
+      </div>
     </div>
   )
 }

@@ -1,13 +1,12 @@
-import type { ReactNode } from 'react'
+import type { ComponentPropsWithoutRef, ReactNode } from 'react'
 
-interface SafeLinkProps {
+interface SafeLinkProps extends Omit<ComponentPropsWithoutRef<'a'>, 'href' | 'target' | 'rel'> {
   url: string | null
   children: ReactNode
-  className?: string
 }
 
 // 외부 링크는 http/https만 허용하고 noopener noreferrer를 강제한다.
-export function SafeLink({ url, children, className }: SafeLinkProps) {
+export function SafeLink({ url, children, className, ...rest }: SafeLinkProps) {
   if (!url) return null
 
   try {
@@ -15,7 +14,7 @@ export function SafeLink({ url, children, className }: SafeLinkProps) {
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
 
     return (
-      <a href={parsed.href} target="_blank" rel="noopener noreferrer" className={className}>
+      <a href={parsed.href} target="_blank" rel="noopener noreferrer" className={className} {...rest}>
         {children}
       </a>
     )

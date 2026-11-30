@@ -1,73 +1,69 @@
-import { useState } from 'react'
-import { PARTICIPATION_STATUSES, STATUS_LABELS, type ParticipationStatus, type Survey } from '../../types/api'
+import type { ParticipationStatus, Survey } from '../../types/api'
 import { useUpdateParticipation } from '../../hooks/useParticipation'
 
 export function ParticipationPanel({ survey }: { survey: Survey }) {
-  const [status, setStatus] = useState<ParticipationStatus>(survey.participation_status)
-  const [notes, setNotes] = useState(survey.participation_notes ?? '')
   const mutation = useUpdateParticipation(survey.id)
+  const isCompleted = survey.participation_status === 'COMPLETED'
 
-  const notesDirty = notes !== (survey.participation_notes ?? '')
-
-  const applyStatus = (next: ParticipationStatus) => {
+  const setParticipation = (next: ParticipationStatus) => {
     if (next === survey.participation_status) return
-    // COMPLETED는 실제 제출을 확인한 경우에만 선택한다.
-    if (
-      next === 'COMPLETED' &&
-      !window.confirm('실제 제출을 확인하셨나요? 확인된 경우에만 참여 완료로 표시하세요.')
-    ) {
-      return
-    }
-    setStatus(next)
     mutation.mutate({ participation_status: next })
   }
 
-  const saveNotes = () => {
-    if (!notesDirty) return
-    mutation.mutate({ participation_notes: notes })
-  }
-
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5">
-      <h2 className="font-semibold text-slate-800">참여 상태</h2>
-      <dl className="mt-2 grid grid-cols-1 gap-1 text-xs text-slate-400 sm:grid-cols-2">
-        <div>시작: {survey.participation_started_at ?? '-'}</div>
-        <div>완료: {survey.participation_completed_at ?? '-'}</div>
-      </dl>
-      <select
-        value={status}
-        onChange={(event) => applyStatus(event.target.value as ParticipationStatus)}
-        disabled={mutation.isPending}
-        aria-label="참여 상태 변경"
-        className="mt-3 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50"
-      >
-        {PARTICIPATION_STATUSES.map((value) => (
-          <option key={value} value={value}>
-            {STATUS_LABELS[value]}
-          </option>
-        ))}
-      </select>
-      <textarea
-        value={notes}
-        onChange={(event) => setNotes(event.target.value)}
-        placeholder="작업 결과와 메모를 기록하세요."
-        rows={4}
-        maxLength={5000}
-        className="mt-3 w-full rounded-lg border border-slate-300 p-3 text-sm focus:border-orange-500 focus:outline-none"
-      />
-      <div className="mt-2 flex items-center gap-3">
-        <button
-          onClick={saveNotes}
-          disabled={mutation.isPending || !notesDirty}
-          className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-white hover:bg-slate-900 disabled:opacity-40"
+    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">참여 상태</h2>
+          {survey.participation_completed_at && (
+            <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
+              완료 시각: {survey.participation_completed_at}
+            </p>
+          )}
+        </div>
+        <div
+          role="group"
+          aria-label="참여 상태 변경"
+          className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1"
         >
-          메모 저장
-        </button>
-        {mutation.isPending && <span className="text-sm text-slate-500">저장 중...</span>}
-        {mutation.isError && (
-          <span className="text-sm text-red-600">{(mutation.error as Error).message}</span>
-        )}
+          <button
+            type="button"
+            onClick={() => setParticipation('NOT_STARTED')}
+            disabled={mutation.isPending}
+            aria-pressed={!isCompleted}
+            className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${
+              !isCompleted
+                ? 'bg-zinc-900 text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            미참여
+          </button>
+          <button
+            type="button"
+            onClick={() => setParticipation('COMPLETED')}
+            disabled={mutation.isPending}
+            aria-pressed={isCompleted}
+            className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${
+              isCompleted
+                ? 'bg-emerald-700 text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+          >
+            참여 완료
+          </button>
+        </div>
       </div>
+      {mutation.isPending && (
+        <p role="status" className="mt-2 text-xs text-[var(--text-secondary)]">
+          저장 중...
+        </p>
+      )}
+      {mutation.isError && (
+        <p role="alert" className="mt-2 text-xs text-red-600">
+          {(mutation.error as Error).message}
+        </p>
+      )}
     </section>
   )
 }

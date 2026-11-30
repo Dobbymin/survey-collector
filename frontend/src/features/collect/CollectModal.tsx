@@ -41,9 +41,11 @@ export function CollectModal() {
       aria-modal="true"
       aria-label="새 설문 수집"
     >
-      <div className="w-full max-w-lg rounded-xl bg-white p-6">
-        <h2 className="text-lg font-semibold text-slate-800">새 설문 수집</h2>
-        <p className="mt-1 text-sm text-slate-500">
+      <div className="w-full max-w-lg rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6">
+        <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+          새 설문 수집
+        </h2>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
           X 게시물 URL과 본문을 붙여넣으면 AI가 설문 여부를 분석해 저장합니다.
         </p>
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
@@ -51,44 +53,51 @@ export function CollectModal() {
             value={sourceUrl}
             onChange={(event) => setSourceUrl(event.target.value)}
             placeholder="X 게시물 URL"
+            aria-label="X 게시물 URL"
             maxLength={2000}
             required
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
+            className="w-full rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           />
           <textarea
             value={sourceText}
             onChange={(event) => setSourceText(event.target.value)}
             placeholder="게시물 본문"
+            aria-label="게시물 본문"
             maxLength={10000}
             required
             rows={5}
-            className="w-full rounded-lg border border-slate-300 p-3 text-sm focus:border-orange-500 focus:outline-none"
+            className="w-full rounded-md border border-[var(--border-strong)] bg-white p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           />
           {mutation.isPending && (
-            <p className="text-sm text-slate-500">AI 분석 중... 최대 3분 걸릴 수 있습니다.</p>
+            <p role="status" className="text-sm text-[var(--text-secondary)]">
+              AI 분석 중... 최대 3분 걸릴 수 있습니다.
+            </p>
           )}
           {mutation.isError && (
-            <p className="text-sm text-red-600">{(mutation.error as Error).message}</p>
+            <p role="alert" className="text-sm text-red-600">
+              {(mutation.error as Error).message}
+            </p>
           )}
           {mutation.isSuccess && (
             <p
-              className={`text-sm ${mutation.data.saved ? 'text-green-600' : 'text-amber-600'}`}
+              role="status"
+              className={`text-sm ${mutation.data.saved ? 'text-emerald-700' : 'text-amber-700'}`}
             >
               {mutation.data.message}
             </p>
           )}
-          <div className="flex justify-end gap-2 pt-1">
+          <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
               onClick={closeAndReset}
-              className="rounded-lg bg-slate-100 px-4 py-2 text-sm text-slate-700 hover:bg-slate-200"
+              className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
             >
               닫기
             </button>
             <button
               type="submit"
               disabled={!canSubmit || mutation.isPending}
-              className="rounded-lg bg-orange-600 px-4 py-2 text-sm text-white hover:bg-orange-700 disabled:opacity-40"
+              className="cursor-pointer rounded-md bg-[var(--action-primary-bg)] px-4 py-2 text-sm font-medium text-[var(--action-primary-text)] hover:bg-[var(--action-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
             >
               수집 요청
             </button>

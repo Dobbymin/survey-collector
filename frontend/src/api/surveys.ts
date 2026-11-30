@@ -38,6 +38,11 @@ export async function updateParticipation(
   return data
 }
 
+export async function deleteSurvey(id: number): Promise<{ deleted: boolean; id: number }> {
+  const { data } = await apiClient.delete<{ deleted: boolean; id: number }>(`/surveys/${id}`)
+  return data
+}
+
 // Hermes 분석은 최대 180초까지 걸릴 수 있어 개별 타임아웃을 둔다.
 export async function generateInstruction(id: number): Promise<Survey> {
   const { data } = await apiClient.post<Survey>(`/surveys/${id}/instruction`, null, {

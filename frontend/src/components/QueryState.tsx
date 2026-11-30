@@ -6,13 +6,17 @@ interface QueryStateProps {
 
 export function QueryError({ message, detail, onRetry }: QueryStateProps) {
   return (
-    <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center">
-      <p className="font-medium text-red-700">{message}</p>
-      {detail && <p className="mt-1 text-sm text-red-500">{detail}</p>}
+    <div
+      role="alert"
+      className="rounded-md border border-red-200 bg-red-50 p-6 text-center"
+    >
+      <p className="text-sm font-medium text-red-700">{message}</p>
+      {detail && <p className="mt-1 text-xs text-red-600">{detail}</p>}
       {onRetry && (
         <button
+          type="button"
           onClick={onRetry}
-          className="mt-3 rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700"
+          className="mt-3 cursor-pointer rounded-md border border-red-300 bg-white px-3 py-2 text-xs font-medium text-red-700 hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
         >
           다시 시도
         </button>
@@ -22,9 +26,25 @@ export function QueryError({ message, detail, onRetry }: QueryStateProps) {
 }
 
 export function Loading({ message }: { message: string }) {
-  return <p className="p-8 text-center text-slate-500">{message}</p>
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-8 text-center text-sm text-[var(--text-secondary)]"
+    >
+      {message}
+    </div>
+  )
 }
 
 export function Empty({ message }: { message: string }) {
-  return <p className="p-8 text-center text-slate-500">{message}</p>
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-8 text-center text-sm text-[var(--text-secondary)]"
+    >
+      {message}
+    </div>
+  )
 }

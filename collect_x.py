@@ -1,0 +1,583 @@
+#!/usr/bin/env python3
+"""Read-only X search collector integrating x_search.mjs with collect.py."""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import collect
+
+BASE_DIR = Path(__file__).resolve().parent
+NODE_BIN = "/root/.hermes/tools/node-26.12.1-linux-x64/bin/node"
+X_SEARCH_SCRIPT = BASE_DIR / "x_search.mjs"
+
+DATA_DIR = BASE_DIR / "data"
+CACHE_PATH = DATA_DIR / "x_cache.json"
+RAW_DIR = DATA_DIR / "x_raw"
+LOCK_PATH = DATA_DIR / "collect_x.lock"
+
+PRIORITY_ACCOUNTS = ("gwonjae17524805", "G4o4rkDv4UMEZRA", "jangkku920", "asyoopupa")
+ACCOUNT_TWEET_LIMIT = 20
+FOLLOWING_LIMIT = 50
+MAX_POST_AGE_DAYS = 14
+
+KEYWORDS = ("설문조사", "설문 참여", "설문조사 사례비")
+SEARCH_LIMIT = 10
+MAX_FAILED_ATTEMPTS = 3
+SEARCH_TIMEOUT_SEC = 60
+
+_STATUS_ID_RE = re.compile(r"/status/(\d+)")
+_SECRET_PATTERNS = (
+    re.compile(r"(auth_token|ct0)=[^;\s\"']+", re.IGNORECASE),
+    re.compile(r"(bearer\s+)[A-Za-z0-9%._-]+", re.IGNORECASE),
+    re.compile(r"((?:cookie|x-csrf-token|authorization)\s*[:=]\s*)[^\r\n]+", re.IGNORECASE),
+)
+
+
+def redact_secrets(text: object) -> str:
+    """Mask session cookies, tokens, and auth headers in error/log strings."""
+    msg = str(text or "")
+    for pattern in _SECRET_PATTERNS:
+        msg = pattern.sub(r"\1[REDACTED]", msg)
+    for env_key in ("XACTIONS_SESSION_COOKIE", "XACTIONS_CSRF_TOKEN"):
+        secret = os.environ.get(env_key)
+        if secret:
+            msg = msg.replace(secret, "[REDACTED]")
+    return msg
+
+
+def format_safe_error(exc: Exception, source_text: str = "") -> str:
+    """Format an exception without exposing post text, Hermes output, or secrets."""
+    exc_name = type(exc).__name__
+    if isinstance(exc, subprocess.CalledProcessError):
+        return f"{exc_name}: command failed with exit status {exc.returncode}"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return f"{exc_name}: command timed out after {exc.timeout}s"
+    if isinstance(exc, json.JSONDecodeError):
+        return f"{exc_name}: {exc.msg} (line {exc.lineno}, col {exc.colno})"
+
+    msg = redact_secrets(exc)
+    if source_text and source_text in msg:
+        msg = msg.replace(source_text, "[REDACTED_TEXT]")
+    msg = " ".join(msg.split())
+    if len(msg) > 200:
+        msg = msg[:197] + "..."
+    return f"{exc_name}: {msg}" if msg else exc_name
+
+
+def extract_post_id(url: object) -> str | None:
+    """Extract numeric X status ID from a URL containing /status/<id>."""
+    if not isinstance(url, str):
+        return None
+    match = _STATUS_ID_RE.search(url)
+    return match.group(1) if match else None
+
+
+def resolve_post_id(item: dict) -> str | None:
+    """Prefer item['id'], falling back to /status/<id> in permanentUrl."""
+    raw_id = item.get("id")
+    if raw_id is not None and str(raw_id).strip():
+        return str(raw_id).strip()
+    return extract_post_id(item.get("permanentUrl"))
+
+
+def load_existing_post_ids(db_path: Path) -> set[str]:
+    """Load post IDs already stored in surveys.source_url."""
+    if not db_path.exists():
+        return set()
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT source_url FROM surveys").fetchall()
+    return {pid for (url,) in rows if (pid := extract_post_id(url))}
+
+
+def load_existing_survey_urls(db_path: Path) -> set[str]:
+    """Load normalized non-empty survey_url values already stored in surveys."""
+    if not db_path.exists():
+        return set()
+    with sqlite3.connect(db_path) as conn:
+        rows = conn.execute("SELECT survey_url FROM surveys WHERE survey_url IS NOT NULL").fetchall()
+    return {url.strip() for (url,) in rows if isinstance(url, str) and url.strip()}
+
+
+def load_cache(cache_path: Path) -> dict[str, dict]:
+    """Load analysis cache JSON, returning an empty dict if missing."""
+    if not cache_path.exists():
+        return {}
+    with cache_path.open("r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    return data if isinstance(data, dict) else {}
+
+
+def save_cache_atomic(cache_path: Path, cache: dict[str, dict]) -> None:
+    """Atomically write cache JSON via temp file, flush, fsync, and os.replace."""
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=cache_path.parent,
+            prefix=".x_cache_",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
+            json.dump(cache, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, cache_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def should_skip_cached(entry: dict | None) -> bool:
+    """Return True for saved, not_survey, or failed entries at max attempts."""
+    if not entry:
+        return False
+    status = entry.get("status")
+    if status in ("saved", "not_survey"):
+        return True
+    if status == "failed":
+        return int(entry.get("attempts") or 0) >= MAX_FAILED_ATTEMPTS
+    return False
+
+
+def _run_x_script(args: list[str], fail_label: str) -> dict:
+    """Invoke x_search.mjs via absolute Node path and return parsed JSON output."""
+    proc = subprocess.run(
+        [NODE_BIN, str(X_SEARCH_SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        timeout=SEARCH_TIMEOUT_SEC,
+        check=False,
+    )
+    stdout = (proc.stdout or "").strip()
+    if not stdout:
+        err_msg = redact_secrets(proc.stderr or f"x_search.mjs exited with {proc.returncode}")
+        return {"ok": False, "error": err_msg, "status": None}
+
+    try:
+        payload = json.loads(stdout)
+    except json.JSONDecodeError as exc:
+        return {
+            "ok": False,
+            "error": redact_secrets(f"Invalid JSON from x_search.mjs: {exc}"),
+            "status": None,
+        }
+
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": "Unexpected non-object JSON from x_search.mjs", "status": None}
+    if not payload.get("ok"):
+        payload["error"] = redact_secrets(payload.get("error") or proc.stderr or fail_label)
+    return payload
+
+
+def run_x_search(keyword: str, limit: int = SEARCH_LIMIT) -> dict:
+    """Search X tweets by keyword."""
+    return _run_x_script([keyword, str(limit)], "Search failed")
+
+
+def run_x_user_tweets(username: str, limit: int = ACCOUNT_TWEET_LIMIT) -> dict:
+    """Fetch recent tweets and thread replies from a specific X account."""
+    return _run_x_script(["--user", username, str(limit)], f"User fetch failed: {username}")
+
+
+def run_x_following(limit: int = FOLLOWING_LIMIT) -> dict:
+    """Fetch usernames followed by the authenticated X account."""
+    return _run_x_script(["--following", str(limit)], "Following fetch failed")
+
+
+def parse_tweet_posted_at(item: dict) -> datetime | None:
+    """Parse tweet creation timestamp into a timezone-aware UTC datetime."""
+    raw_time = item.get("timeParsed")
+    if isinstance(raw_time, str) and raw_time.strip():
+        try:
+            dt = datetime.fromisoformat(raw_time.strip().replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+
+    raw_ts = item.get("timestamp")
+    if isinstance(raw_ts, (int, float)) and raw_ts > 0:
+        seconds = raw_ts / 1000.0 if raw_ts > 1e11 else float(raw_ts)
+        return datetime.fromtimestamp(seconds, tz=timezone.utc)
+
+    raw_created = item.get("createdAt")
+    if isinstance(raw_created, str) and raw_created.strip():
+        for fmt in ("%a %b %d %H:%M:%S %z %Y",):
+            try:
+                return datetime.strptime(raw_created.strip(), fmt)
+            except ValueError:
+                pass
+        try:
+            dt = datetime.fromisoformat(raw_created.strip().replace("Z", "+00:00"))
+            return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+
+    return None
+
+
+def is_post_too_old(
+    posted_at: datetime | None,
+    now: datetime | None = None,
+    max_age_days: int = MAX_POST_AGE_DAYS,
+) -> bool:
+    """Return True when posted_at is older than max_age_days."""
+    if posted_at is None:
+        return False
+    ref = now or datetime.now(timezone.utc)
+    if ref.tzinfo is None:
+        ref = ref.replace(tzinfo=timezone.utc)
+    dt = posted_at if posted_at.tzinfo else posted_at.replace(tzinfo=timezone.utc)
+    return (ref - dt) > timedelta(days=max_age_days)
+
+
+def archive_raw_results(raw_dir: Path, run_stamp: str, idx: int, keyword: str, items: list) -> None:
+    """Persist raw search items per keyword for traceability."""
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    out_path = raw_dir / f"{run_stamp}_{idx}.json"
+    out_path.write_text(
+        json.dumps(
+            {
+                "keyword": keyword,
+                "fetched_at": datetime.now(timezone.utc).isoformat(),
+                "items": items,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _build_target_accounts(
+    priority_accounts: tuple[str, ...],
+    include_following: bool,
+    following_limit: int,
+    errors: list[dict],
+) -> tuple[list[str], bool]:
+    """Merge priority accounts and authenticated following list in deduplicated order."""
+    ordered: list[str] = []
+    seen_lower: set[str] = set()
+    auth_error = False
+
+    def _add(name: object) -> None:
+        if not isinstance(name, str):
+            return
+        clean = name.strip().lstrip("@")
+        if clean and clean.lower() not in seen_lower:
+            seen_lower.add(clean.lower())
+            ordered.append(clean)
+
+    for acct in priority_accounts:
+        _add(acct)
+
+    if include_following:
+        try:
+            res = run_x_following(following_limit)
+        except Exception as exc:
+            err_text = redact_secrets(exc)
+            errors.append({"keyword": "following", "error": err_text})
+            if "ProductDisabled" in err_text:
+                auth_error = True
+            return ordered, auth_error
+
+        if not res.get("ok"):
+            err_text = redact_secrets(res.get("error") or "Following fetch failed")
+            errors.append({"keyword": "following", "error": err_text})
+            if "ProductDisabled" in err_text:
+                auth_error = True
+            return ordered, auth_error
+
+        for acct in res.get("accounts") or []:
+            _add(acct)
+
+    return ordered, auth_error
+
+
+def run_collection(
+    *,
+    keywords: tuple[str, ...] = KEYWORDS,
+    limit: int = SEARCH_LIMIT,
+    accounts: tuple[str, ...] = PRIORITY_ACCOUNTS,
+    include_following: bool = True,
+    account_limit: int = ACCOUNT_TWEET_LIMIT,
+    following_limit: int = FOLLOWING_LIMIT,
+    max_age_days: int = MAX_POST_AGE_DAYS,
+    data_dir: Path = DATA_DIR,
+    db_path: Path | None = None,
+    dry_run: bool = False,
+    max_analyze: int | None = None,
+) -> tuple[int, dict]:
+    """Run one locked collection pass. Returns (exit_code, summary)."""
+    target_db = db_path if db_path is not None else collect.DB_PATH
+    effective_max_analyze = (1 if max_analyze is None else max_analyze) if dry_run else None
+    if effective_max_analyze is not None and effective_max_analyze < 1:
+        raise ValueError("max_analyze must be >= 1")
+
+    summary = {
+        "dry_run": dry_run,
+        "max_analyze": effective_max_analyze,
+        "locked": False,
+        "searched": 0,
+        "analyzed": 0,
+        "would_save": 0,
+        "skipped_db": 0,
+        "skipped_cache": 0,
+        "skipped_dup": 0,
+        "skipped_old": 0,
+        "skipped_expired": 0,
+        "skipped_invalid": 0,
+        "skipped_dup_url": 0,
+        "skipped_by_limit": 0,
+        "saved": 0,
+        "not_survey": 0,
+        "failed": 0,
+        "last_error": None,
+        "keyword_errors": [],
+        "auth_error": False,
+    }
+
+    tmp_dry_dir: tempfile.TemporaryDirectory[str] | None = None
+    if dry_run:
+        # Keep default data/x_cache.json and data/x_raw/ untouched during dry-run.
+        tmp_dry_dir = tempfile.TemporaryDirectory(prefix="collect_x_dry_run_")
+        runtime_dir = Path(tmp_dry_dir.name)
+    else:
+        runtime_dir = data_dir
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+
+    lock_path = runtime_dir / "collect_x.lock"
+    cache_path = runtime_dir / "x_cache.json"
+    raw_dir = runtime_dir / "x_raw"
+
+    try:
+        with lock_path.open("a+", encoding="utf-8") as lock_fh:
+            try:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                summary["locked"] = True
+                print("collect_x: already running, exiting immediately.", file=sys.stderr)
+                return 0, summary
+
+            try:
+                existing_post_ids = load_existing_post_ids(target_db)
+                existing_survey_urls = load_existing_survey_urls(target_db)
+                cache = load_cache(cache_path)
+                seen_ids: set[str] = set()
+                now_utc = datetime.now(timezone.utc)
+                today_local = datetime.now().date().isoformat()
+                run_stamp = now_utc.strftime("%Y%m%dT%H%M%SZ")
+
+                target_accounts, following_auth_err = _build_target_accounts(
+                    accounts, include_following, following_limit, summary["keyword_errors"]
+                )
+                if following_auth_err:
+                    summary["auth_error"] = True
+
+                sources: list[tuple[str, callable]] = [
+                    (f"@{acct}", lambda a=acct: run_x_user_tweets(a, account_limit))
+                    for acct in target_accounts
+                ] + [
+                    (kw, lambda k=kw: run_x_search(k, limit))
+                    for kw in keywords
+                ]
+
+                for idx, (source_label, fetcher) in enumerate(sources, start=1):
+                    try:
+                        res = fetcher()
+                    except Exception as exc:
+                        err_text = redact_secrets(exc)
+                        summary["keyword_errors"].append({"keyword": source_label, "error": err_text})
+                        if "ProductDisabled" in err_text:
+                            summary["auth_error"] = True
+                        continue
+
+                    if not res.get("ok"):
+                        err_text = redact_secrets(res.get("error") or "Unknown search error")
+                        summary["keyword_errors"].append({"keyword": source_label, "error": err_text})
+                        if "ProductDisabled" in err_text:
+                            summary["auth_error"] = True
+                        continue
+
+                    items = res.get("items") or []
+                    summary["searched"] += len(items)
+                    if not dry_run:
+                        archive_raw_results(raw_dir, run_stamp, idx, source_label, items)
+
+                    for item in items:
+                        post_id = resolve_post_id(item)
+                        if not post_id:
+                            continue
+                        if post_id in seen_ids:
+                            summary["skipped_dup"] += 1
+                            continue
+                        seen_ids.add(post_id)
+
+                        if post_id in existing_post_ids:
+                            summary["skipped_db"] += 1
+                            continue
+
+                        prev_entry = cache.get(post_id)
+                        if should_skip_cached(prev_entry):
+                            summary["skipped_cache"] += 1
+                            continue
+
+                        posted_at = parse_tweet_posted_at(item)
+                        if is_post_too_old(posted_at, now=now_utc, max_age_days=max_age_days):
+                            summary["skipped_old"] += 1
+                            continue
+
+                        source_url = (item.get("permanentUrl") or "").strip()
+                        source_text = (item.get("fullText") or item.get("text") or "").strip()
+                        if not source_url or not source_text:
+                            continue
+
+                        if effective_max_analyze is not None and summary["analyzed"] >= effective_max_analyze:
+                            summary["skipped_by_limit"] += 1
+                            continue
+
+                        prev_attempts = int((prev_entry or {}).get("attempts") or 0)
+                        summary["analyzed"] += 1
+                        posted_date = posted_at.astimezone().date() if posted_at else date.today()
+                        posted_iso = posted_at.isoformat() if posted_at else None
+                        author = (item.get("username") or "").strip() or None
+
+                        try:
+                            surveys = collect.extract_surveys(source_url, source_text)
+                            valid_surveys = []
+                            expired_in_post = 0
+                            invalid_in_post = 0
+                            dup_url_in_post = 0
+                            for s in surveys:
+                                resolved_url = collect.resolve_short_url(s.get("survey_url"))
+                                s["survey_url"] = resolved_url
+                                title_ok = isinstance(s.get("title"), str) and bool(s["title"].strip())
+                                if not title_ok or not collect.is_valid_external_survey_url(resolved_url):
+                                    invalid_in_post += 1
+                                    continue
+                                if resolved_url in existing_survey_urls:
+                                    dup_url_in_post += 1
+                                    continue
+                                dl_sort = collect.normalize_deadline(s.get("deadline"), reference_date=posted_date)
+                                if dl_sort is not None and dl_sort < today_local:
+                                    expired_in_post += 1
+                                else:
+                                    valid_surveys.append(s)
+
+                            if valid_surveys:
+                                summary["would_save"] += len(valid_surveys)
+                                if not dry_run:
+                                    for s_idx, s in enumerate(valid_surveys, start=1):
+                                        row_url = source_url if s_idx == 1 else f"{source_url}#survey-{s_idx}"
+                                        collect.save_survey(
+                                            row_url,
+                                            source_text,
+                                            s,
+                                            source_author=author,
+                                            source_posted_at=posted_iso,
+                                            reference_date=posted_date,
+                                        )
+                                        if s.get("survey_url"):
+                                            existing_survey_urls.add(s["survey_url"])
+                                        summary["saved"] += 1
+                                    existing_post_ids.add(post_id)
+                                cache[post_id] = {
+                                    "status": "saved",
+                                    "attempts": prev_attempts + 1,
+                                    "source_url": source_url,
+                                    "keyword": source_label,
+                                    "updated_at": _now_iso(),
+                                    "last_error": None,
+                                }
+                            else:
+                                if expired_in_post > 0:
+                                    summary["skipped_expired"] += 1
+                                elif dup_url_in_post > 0:
+                                    summary["skipped_dup_url"] += 1
+                                elif invalid_in_post > 0:
+                                    summary["skipped_invalid"] += 1
+                                else:
+                                    summary["not_survey"] += 1
+                                cache[post_id] = {
+                                    "status": "not_survey",
+                                    "attempts": prev_attempts + 1,
+                                    "source_url": source_url,
+                                    "keyword": source_label,
+                                    "updated_at": _now_iso(),
+                                    "last_error": None,
+                                }
+                        except Exception as exc:
+                            safe_err = format_safe_error(exc, source_text)
+                            cache[post_id] = {
+                                "status": "failed",
+                                "attempts": prev_attempts + 1,
+                                "source_url": source_url,
+                                "keyword": source_label,
+                                "updated_at": _now_iso(),
+                                "last_error": safe_err,
+                            }
+                            summary["failed"] += 1
+                            summary["last_error"] = safe_err
+
+                        save_cache_atomic(cache_path, cache)
+
+                all_failed = len(sources) > 0 and len(summary["keyword_errors"]) >= len(sources)
+                exit_code = 1 if (summary["auth_error"] or all_failed or summary["failed"] > 0) else 0
+                print(json.dumps(summary, ensure_ascii=False))
+                return exit_code, summary
+            finally:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+    finally:
+        if tmp_dry_dir is not None:
+            tmp_dry_dir.cleanup()
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Collect X survey posts into Survey Collector.")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run search and AI extraction without modifying surveys.db or default cache/raw.",
+    )
+    parser.add_argument(
+        "--max-analyze",
+        type=int,
+        default=None,
+        help="Maximum posts to analyze with Hermes during --dry-run (default: 1, >= 1).",
+    )
+    args = parser.parse_args(argv)
+    if args.max_analyze is not None and not args.dry_run:
+        parser.error("--max-analyze requires --dry-run")
+    if args.max_analyze is not None and args.max_analyze < 1:
+        parser.error("--max-analyze must be >= 1")
+    if args.dry_run and args.max_analyze is None:
+        args.max_analyze = 1
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    exit_code, _ = run_collection(dry_run=args.dry_run, max_analyze=args.max_analyze)
+    return exit_code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

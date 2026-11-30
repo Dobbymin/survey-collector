@@ -12,7 +12,7 @@ SCHEMA_SQL = """
         description TEXT,
         survey_url TEXT,
         deadline TEXT,
-        collected_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        collected_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
         deadline_sort TEXT,
         requires_login INTEGER,
         requires_sns_post INTEGER,

@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
+  deleteSurvey,
   generateInstruction,
   updateParticipation,
   type ParticipationUpdate,
@@ -12,6 +13,18 @@ export function useUpdateParticipation(id: number) {
     mutationFn: (payload: ParticipationUpdate) => updateParticipation(id, payload),
     onSuccess: (updated) => {
       queryClient.setQueryData(['survey', id], updated)
+      void queryClient.invalidateQueries({ queryKey: ['surveys'] })
+      void queryClient.invalidateQueries({ queryKey: ['stats'] })
+    },
+  })
+}
+
+export function useDeleteSurvey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => deleteSurvey(id),
+    onSuccess: (_res, id) => {
+      queryClient.removeQueries({ queryKey: ['survey', id] })
       void queryClient.invalidateQueries({ queryKey: ['surveys'] })
       void queryClient.invalidateQueries({ queryKey: ['stats'] })
     },

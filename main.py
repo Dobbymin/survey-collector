@@ -30,100 +30,74 @@ PARTICIPATION_STATUSES = frozenset(
     {"NOT_STARTED", "IN_PROGRESS", "COMPLETED", "INELIGIBLE", "EXPIRED", "FAILED"}
 )
 
-# AI Agent가 홈페이지 접속 후 따를 작업 지침. 사람이 읽는 버전은 프론트엔드가
-# 이 응답을 렌더링하므로 이곳이 단일 출처(single source)다.
+# AI Agent(피클·Muse 등)가 홈페이지 접속 직후 읽고 주기적으로 실행할 프롬프트.
+# 프론트엔드 메인 페이지와 GET /api/agent-instructions가 이 응답을 단일 출처로 공유한다.
 AGENT_INSTRUCTIONS = {
-    "version": 2,
-    "audience": "AI Agent",
+    "version": 4,
+    "audience": "AI Agent (피클, Muse 등)",
     "summary": (
-        "설문 목록에서 미완료·진행 가능한 설문을 찾아, 참여 조건을 확인하고, "
-        "설문별 작업 지시문에 따라 진행하며, 실제 제출을 직접 확인한 경우에만 "
-        "참여 완료로 기록한다."
+        "이 홈페이지에 접속한 AI Agent는 주기적으로 설문 목록에서 진행중이면서 미참여인 설문을 "
+        "마감일순으로 확인하고, 가능한 범위까지 직접 설문을 진행한 뒤 실제 제출을 확인하면 "
+        "'참여 완료' 버튼을 눌러 기록한다."
     ),
     "eligible_statuses": ["NOT_STARTED"],
     "skip_statuses": {
-        "COMPLETED": "이미 완료된 설문 — 다시 진행하지 않는다.",
-        "IN_PROGRESS": "이미 진행 중인 설문 — 임의로 이어받지 않고 사용자에게 확인한다.",
-        "INELIGIBLE": "진행 불가 판정된 설문 — 다시 진행하지 않는다.",
-        "EXPIRED": "마감된 설문 — 다시 진행하지 않는다.",
-        "FAILED": "실패 처리된 설문 — 사용자 확인 없이 재시도하지 않는다.",
+        "COMPLETED": "이미 참여 완료된 설문 — 다시 진행하지 않는다.",
     },
     "steps": [
         {
             "n": 1,
-            "action": "지침 확인",
-            "detail": "이 응답의 절차와 규칙을 따른다. 이 문서가 작업의 단일 출처다.",
+            "action": "설문 목록 이동",
+            "detail": (
+                "메인 페이지의 '설문 목록 보기' 버튼(또는 왼쪽 메뉴 '설문 목록')을 클릭해 "
+                "목록 화면으로 이동한다."
+            ),
         },
         {
             "n": 2,
-            "action": "진행 가능한 설문 찾기",
+            "action": "필터 및 마감일순 정렬",
             "detail": (
-                "GET /api/surveys?status=NOT_STARTED&open=true 로 목록을 조회한다. "
-                "이 조회는 마감이 지난 설문을 자동으로 제외한다(마감 미정은 포함). "
-                "participation_status가 NOT_STARTED인 설문만 새로 진행한다."
+                "진행 상태 필터에서 '진행중'(필요 시 '마감 미정' 포함), "
+                "참여 상태 필터에서 '미참여', 정렬 기준에서 '마감일순'을 선택한다."
             ),
         },
         {
             "n": 3,
-            "action": "설문별 안내·참여 조건 확인",
+            "action": "조건 확인 및 설문 진행",
             "detail": (
-                "GET /api/surveys/{id} 에서 pickle_instruction(작업 지시문), "
-                "survey_url, deadline 과 참여 조건 메타데이터를 확인한다: "
-                "requires_login(로그인 필요 여부, null=미확인), "
-                "requires_sns_post/sns_post_details(SNS 게시 조건), "
-                "eligibility(참여 대상·자격), personal_data_required(개인정보 요구), "
-                "reward(보상). 조건을 충족할 수 없거나 미확인 상태로 불명확하면 "
-                "진행하지 말고 사용자에게 보고한다. pickle_instruction이 비어 있으면 "
-                "지시문을 임의로 생성하지 말고 사용자에게 요청한다."
+                "마감일이 가까운 설문부터 상세 페이지에 들어가 참여 조건을 확인한 뒤 "
+                "'설문 참여하기' 버튼을 클릭해 실제 정보로 응답한다. "
+                "스스로 판단해 가능한 범위까지 진행하고, 로그인·본인인증 등 막히는 단계에서만 "
+                "사용자에게 도움을 요청한다."
             ),
         },
         {
             "n": 4,
-            "action": "설문 진행",
+            "action": "제출 확인 및 참여 완료 표시",
             "detail": (
-                "지시문에 따라 survey_url 에서 실제로 응답한다. "
-                "허위 개인정보를 입력하지 않고, 실제 정보로만 응답한다."
+                "설문 제출 완료 화면을 직접 확인한 경우에만 상세 페이지로 돌아와 "
+                "참여 상태의 '참여 완료' 버튼을 클릭한다."
             ),
         },
         {
             "n": 5,
-            "action": "제출 확인",
+            "action": "순차 처리 및 결과 보고",
             "detail": (
-                "제출 완료 화면 등 실제 제출이 이루어졌다는 증거를 직접 확인한다. "
-                "확인할 수 없으면 다음 단계로 넘어가지 않는다."
-            ),
-        },
-        {
-            "n": 6,
-            "action": "결과 기록",
-            "detail": (
-                "실제 제출을 확인한 경우에만 "
-                "PATCH /api/surveys/{id}/status 를 호출한다: "
-                '{"participation_status": "COMPLETED", "participation_notes": "<확인 근거>"}. '
-                "확인할 수 없으면 상태를 변경하지 않고 사용자에게 보고한다."
+                "가능한 미참여 설문을 마감일순으로 모두 처리한 뒤, "
+                "완료한 설문과 도움이 필요한 설문을 사용자에게 간단히 보고한다."
             ),
         },
     ],
     "rules": {
         "do": [
-            "participation_status가 NOT_STARTED인 설문만 새로 진행한다",
-            "시작 전 requires_login, requires_sns_post, eligibility, personal_data_required, reward를 확인한다",
-            "로그인이 필요한 설문은 사용자 계정 자격을 확인한 뒤 진행한다",
-            "SNS 게시가 필요한 설문은 sns_post_details 조건을 사용자에게 전달한다",
-            "실제 제출을 직접 확인한 경우에만 COMPLETED로 표시한다",
-            "진행 결과와 확인 근거를 participation_notes에 기록한다",
-            "deadline(마감일)이 이미 지난 설문은 진행 전 사용자에게 확인한다",
+            "주기적으로 설문 목록에서 진행중·미참여 설문을 마감일순으로 확인한다",
+            "모든 설문은 스스로 판단해 가능한 범위까지 진행하고, 로그인·본인인증 등 막히는 단계에서만 사용자에게 도움을 요청한다",
+            "실제 제출 완료 화면을 직접 확인한 경우에만 상세 페이지에서 '참여 완료' 버튼을 클릭한다",
         ],
         "dont": [
-            "COMPLETED, INELIGIBLE, EXPIRED 상태의 설문을 다시 진행하지 않는다",
-            "FAILED 상태의 설문을 사용자 확인 없이 재시도하지 않는다",
-            "IN_PROGRESS 설문을 임의로 이어받지 않는다",
-            "마감이 지난 설문을 진행 대상에 넣지 않는다(마감 미정은 제외하지 않는다)",
-            "personal_data_required가 true인 설문은 사용자 확인 없이 진행하지 않는다",
-            "로그인·SNS 게시 등 참여 조건을 충족하지 못하면 진행하지 않는다",
-            "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다",
+            "이미 '참여 완료'이거나 '마감' 표시된 설문을 다시 진행하지 않는다",
             "허위 개인정보를 입력하지 않는다",
-            "지시문(pickle_instruction)이 없는 설문의 지시문을 임의로 생성하지 않는다",
+            "실제 제출을 확인하지 않고 '참여 완료' 버튼을 누르지 않는다",
         ],
     },
     "api": {
@@ -131,14 +105,7 @@ AGENT_INSTRUCTIONS = {
         "list_surveys": "GET /api/surveys?status=NOT_STARTED&open=true",
         "survey_detail": "GET /api/surveys/{id}",
         "update_status": "PATCH /api/surveys/{id}/status",
-        "participation_statuses": [
-            "NOT_STARTED",
-            "IN_PROGRESS",
-            "COMPLETED",
-            "INELIGIBLE",
-            "EXPIRED",
-            "FAILED",
-        ],
+        "participation_statuses": ["NOT_STARTED", "COMPLETED"],
     },
 }
 
@@ -230,7 +197,8 @@ def list_surveys(
 
         rows = conn.execute(
             f"""
-            SELECT id, source_url, title, description, survey_url,
+            SELECT id, source_url, source_author, source_posted_at,
+                   title, description, survey_url,
                    deadline, deadline_sort, collected_at, status, participation_status,
                    requires_login, requires_sns_post, sns_post_details,
                    eligibility, personal_data_required, reward
@@ -262,6 +230,15 @@ def get_survey(survey_id: int):
         raise HTTPException(status_code=404, detail="Survey not found")
 
     return dict(row)
+
+
+@app.delete("/api/surveys/{survey_id}")
+def delete_survey(survey_id: int):
+    with get_db() as conn:
+        cur = conn.execute("DELETE FROM surveys WHERE id = ?", (survey_id,))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Survey not found")
+    return {"deleted": True, "id": survey_id}
 
 
 @app.patch("/api/surveys/{survey_id}/status")
@@ -304,7 +281,7 @@ def update_status(survey_id: int, request: StatusUpdateRequest):
             ).fetchone()
             return dict(row)
 
-        sets = ["updated_at = CURRENT_TIMESTAMP"]
+        sets = ["updated_at = datetime('now', 'localtime')"]
         params: list = []
 
         if status_changed:
@@ -314,10 +291,10 @@ def update_status(survey_id: int, request: StatusUpdateRequest):
             params.append(new_status)
             if new_status == "IN_PROGRESS":
                 sets.append(
-                    "participation_started_at = COALESCE(participation_started_at, CURRENT_TIMESTAMP)"
+                    "participation_started_at = COALESCE(participation_started_at, datetime('now', 'localtime'))"
                 )
             if new_status == "COMPLETED":
-                sets.append("participation_completed_at = CURRENT_TIMESTAMP")
+                sets.append("participation_completed_at = datetime('now', 'localtime')")
             elif current["participation_status"] == "COMPLETED":
                 sets.append("participation_completed_at = NULL")
 
@@ -364,7 +341,7 @@ def create_instruction(survey_id: int):
         conn.execute(
             """
             UPDATE surveys
-            SET pickle_instruction = ?, updated_at = CURRENT_TIMESTAMP
+            SET pickle_instruction = ?, updated_at = datetime('now', 'localtime')
             WHERE id = ?
             """,
             (instruction, survey_id),
@@ -424,6 +401,16 @@ def stats():
             ).fetchall()
         }
 
+        open_count = conn.execute(
+            "SELECT COUNT(*) FROM surveys WHERE deadline_sort >= date('now', 'localtime')"
+        ).fetchone()[0]
+        closed_count = conn.execute(
+            "SELECT COUNT(*) FROM surveys WHERE deadline_sort IS NOT NULL AND deadline_sort < date('now', 'localtime')"
+        ).fetchone()[0]
+        unknown_deadline_count = conn.execute(
+            "SELECT COUNT(*) FROM surveys WHERE deadline_sort IS NULL"
+        ).fetchone()[0]
+
     return {
         "total": total,
         "active": active,
@@ -433,4 +420,7 @@ def stats():
         "ineligible": counts.get("INELIGIBLE", 0),
         "expired": counts.get("EXPIRED", 0),
         "failed": counts.get("FAILED", 0),
+        "open_count": open_count,
+        "closed_count": closed_count,
+        "unknown_deadline_count": unknown_deadline_count,
     }

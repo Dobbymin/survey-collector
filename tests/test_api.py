@@ -17,7 +17,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 2
+    assert body["version"] == 4
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
@@ -25,30 +25,33 @@ def test_agent_instructions_shape(client):
 
 def test_agent_instructions_steps_cover_full_procedure(client):
     steps = client.get("/api/agent-instructions").json()["steps"]
-    assert [s["n"] for s in steps] == [1, 2, 3, 4, 5, 6]
+    assert [s["n"] for s in steps] == [1, 2, 3, 4, 5]
     actions = [s["action"] for s in steps]
-    assert actions == ["지침 확인", "진행 가능한 설문 찾기", "설문별 안내·참여 조건 확인",
-                       "설문 진행", "제출 확인", "결과 기록"]
+    assert actions == [
+        "설문 목록 이동",
+        "필터 및 마감일순 정렬",
+        "조건 확인 및 설문 진행",
+        "제출 확인 및 참여 완료 표시",
+        "순차 처리 및 결과 보고",
+    ]
     joined = " ".join(s["detail"] for s in steps)
-    # 목록 조회(마감 제외 필터) → 지시문·조건 확인 → 실제 제출 확인 후 기록
-    assert "GET /api/surveys?status=NOT_STARTED&open=true" in joined
-    assert "pickle_instruction" in joined
-    assert "requires_login" in joined
-    assert "PATCH /api/surveys/{id}/status" in joined
+    assert "설문 목록" in joined
+    assert "마감일순" in joined
+    assert "참여 완료" in joined
+    assert "GET /api/" not in joined
+    assert "PATCH /api/" not in joined
+    assert "pickle_instruction" not in joined
 
 
 def test_agent_instructions_rules_match_participation_statuses(client):
     body = client.get("/api/agent-instructions").json()
-    # API의 상태값 목록은 실제 구현(PARTICIPATION_STATUSES)과 동기화되어야 한다
-    assert set(body["api"]["participation_statuses"]) == main.PARTICIPATION_STATUSES
-    assert set(body["skip_statuses"]) == main.PARTICIPATION_STATUSES - {"NOT_STARTED"}
-    # 완료·불가·마감 재진행 금지와 확인 없는 완료 처리 금지가 명시되어야 한다
+    assert body["api"]["participation_statuses"] == ["NOT_STARTED", "COMPLETED"]
+    assert set(body["skip_statuses"]) == {"COMPLETED"}
+    do_text = " ".join(body["rules"]["do"])
     dont = " ".join(body["rules"]["dont"])
-    assert "COMPLETED, INELIGIBLE, EXPIRED" in dont
-    assert "실제 제출을 확인할 수 없으면 COMPLETED로 처리하지 않는다" in dont
-    # 3단계: 개인정보 요구 설문의 확인 절차와 조건 미충족 금지가 명시되어야 한다
-    assert "personal_data_required가 true인 설문은 사용자 확인 없이 진행하지 않는다" in dont
-    assert "참여 조건을 충족하지 못하면 진행하지 않는다" in dont
+    assert "마감일순" in do_text
+    assert "참여 완료" in dont
+    assert "허위 개인정보를 입력하지 않는다" in dont
 
 
 def test_list_response_shape(client):
@@ -112,6 +115,15 @@ def test_get_survey_detail(client):
 
 def test_get_survey_404(client):
     assert client.get("/api/surveys/999").status_code == 404
+
+
+def test_delete_survey(client):
+    sid = make_survey(client, "https://x.com/s/del1", "삭제 대상")
+    res = client.delete(f"/api/surveys/{sid}")
+    assert res.status_code == 200
+    assert res.json() == {"deleted": True, "id": sid}
+    assert client.get(f"/api/surveys/{sid}").status_code == 404
+    assert client.delete(f"/api/surveys/{sid}").status_code == 404
 
 
 def test_patch_status_in_progress(client):
@@ -181,6 +193,9 @@ def test_stats_counts_and_legacy_keys(client):
     assert body["ineligible"] == 0
     assert body["expired"] == 0
     assert body["failed"] == 0
+    assert body["open_count"] == 0
+    assert body["closed_count"] == 0
+    assert body["unknown_deadline_count"] == 3
 
 
 def test_instruction_404_without_hermes_call(client):
@@ -457,6 +472,54 @@ def test_normalize_deadline_rejects_dates_without_year():
     assert normalize_deadline("2026-12") is None
 
 
+def test_normalize_deadline_with_suffix_and_reference_date():
+    from datetime import date
+    from collect import normalize_deadline
+
+    assert normalize_deadline("2026년 12월 6일(일)") == "2026-12-06"
+    assert normalize_deadline("2026-12-06 18:00") == "2026-12-06"
+    ref = date(2026, 11, 26)
+    assert normalize_deadline("12.7 18:00", reference_date=ref) == "2026-12-07"
+    assert normalize_deadline("12.2", reference_date=ref) == "2026-12-02"
+    assert normalize_deadline("12월 7일 18시", reference_date=ref) == "2026-12-07"
+    assert normalize_deadline("9/30 (월)", reference_date=ref) == "2026-09-30"
+    assert normalize_deadline("1/5", reference_date=ref) == "2027-01-05"
+    assert normalize_deadline("2026. 12. 16") == "2026-12-16"
+    assert normalize_deadline("~12/31", reference_date=ref) == "2026-12-31"
+    assert normalize_deadline("오늘 24:00", reference_date=ref) == "2026-11-26"
+
+
+def test_is_valid_external_survey_url():
+    from collect import is_valid_external_survey_url
+
+    assert is_valid_external_survey_url("https://forms.gle/abc") is True
+    assert is_valid_external_survey_url("https://x.com/user/status/1") is False
+    assert is_valid_external_survey_url("https://twitter.com/user/status/1") is False
+    assert is_valid_external_survey_url("") is False
+    assert is_valid_external_survey_url(None) is False
+
+
+def test_extract_surveys_splits_multiple_items(monkeypatch):
+    hermes_json = """
+    {
+      "is_survey": true,
+      "surveys": [
+        {"title": "설문 1", "survey_url": "https://forms.gle/a", "deadline": "12월 5일"},
+        {"title": "설문 2", "survey_url": "https://forms.gle/b", "deadline": "12월 6일"}
+      ]
+    }
+    """
+    monkeypatch.setattr(
+        collect.subprocess,
+        "run",
+        lambda *a, **kw: collect.subprocess.CompletedProcess(args=a[0], returncode=0, stdout=hermes_json, stderr=""),
+    )
+    items = collect.extract_surveys("https://x.com/u/status/1", "모음")
+    assert len(items) == 2
+    assert [i["title"] for i in items] == ["설문 1", "설문 2"]
+    assert all(i["is_survey"] is True for i in items)
+
+
 def test_normalize_deadline_rejects_multi_date_sentences():
     from collect import normalize_deadline
 
@@ -706,3 +769,23 @@ def test_open_filter_with_invalid_combination_still_works(client):
     make_survey(client, "https://x.com/s/83", "검색용 설문", deadline="2020-01-01")
     assert client.get("/api/surveys", params={"search": "검색용", "open": "true"}).json()["total"] == 0
     assert client.get("/api/surveys", params={"search": "검색용", "open": "false"}).json()["total"] == 1
+
+
+def test_timestamps_use_localtime(client):
+    from datetime import datetime
+
+    survey_id = make_survey(client, "https://x.com/s/tz1", "시간대 확인")
+    patch_status(client, survey_id, participation_status="IN_PROGRESS")
+    body = patch_status(client, survey_id, participation_status="COMPLETED").json()
+
+    now_local = datetime.now()
+    for field in (
+        "collected_at",
+        "updated_at",
+        "participation_started_at",
+        "participation_completed_at",
+    ):
+        val = body[field]
+        assert val is not None, f"{field} should not be None"
+        parsed = datetime.strptime(val, "%Y-%m-%d %H:%M:%S")
+        assert abs((now_local - parsed).total_seconds()) < 60, f"{field}={val} vs {now_local}"

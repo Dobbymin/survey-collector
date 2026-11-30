@@ -10,13 +10,34 @@ export const PARTICIPATION_STATUSES = [
 
 export type ParticipationStatus = (typeof PARTICIPATION_STATUSES)[number]
 
+export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
+
+export function getLocalTodayIso(): string {
+  const now = new Date()
+  const y = now.getFullYear()
+  const m = String(now.getMonth() + 1).padStart(2, '0')
+  const d = String(now.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
+
+export function getProgressStatus(deadlineSort: string | null): ProgressStatus {
+  if (!deadlineSort) return 'UNKNOWN'
+  return deadlineSort < getLocalTodayIso() ? 'CLOSED' : 'OPEN'
+}
+
+export const PROGRESS_LABELS: Record<ProgressStatus, string> = {
+  OPEN: '진행중',
+  CLOSED: '마감',
+  UNKNOWN: '마감 미정',
+}
+
 export const STATUS_LABELS: Record<ParticipationStatus, string> = {
   NOT_STARTED: '미참여',
-  IN_PROGRESS: '진행 중',
+  IN_PROGRESS: '미참여',
   COMPLETED: '참여 완료',
-  INELIGIBLE: '참여 불가',
-  EXPIRED: '마감',
-  FAILED: '실패',
+  INELIGIBLE: '미참여',
+  EXPIRED: '미참여',
+  FAILED: '미참여',
 }
 
 export type SurveySort = 'recent' | 'deadline' | 'deadline_desc'
@@ -24,6 +45,8 @@ export type SurveySort = 'recent' | 'deadline' | 'deadline_desc'
 export interface SurveyListItem {
   id: number
   source_url: string
+  source_author?: string | null
+  source_posted_at?: string | null
   title: string | null
   description: string | null
   survey_url: string | null
@@ -69,6 +92,9 @@ export interface SurveyStats {
   ineligible: number
   expired: number
   failed: number
+  open_count: number
+  closed_count: number
+  unknown_deadline_count: number
 }
 
 export interface CollectResult {
