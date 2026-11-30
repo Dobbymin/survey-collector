@@ -1,5 +1,5 @@
 {
-  "name": "survey-collector-frontend",
+  "name": "@survey-collector/fe",
   "private": true,
   "version": "0.2.0",
   "type": "module",
@@ -26,5 +26,14 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
   },
-  "packageManager": "pnpm@12.23.0"
+  "nx": {
+    "targets": {
+      "build": {
+        "outputs": [
+          "{projectRoot}/dist"
+        ],
+        "cache": true
+      }
+    }
+  }
 }

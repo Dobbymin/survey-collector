@@ -1,0 +1,16 @@
+{
+  "name": "survey-collector",
+  "private": true,
+  "scripts": {
+    "dev": "nx run-many -t dev --parallel=2",
+    "dev:fe": "nx run @survey-collector/fe:dev",
+    "dev:be": "nx run @survey-collector/be:dev",
+    "build": "nx run-many -t build",
+    "test": "nx run-many -t test",
+    "affected": "nx affected -t test build"
+  },
+  "packageManager": "pnpm@12.23.0",
+  "devDependencies": {
+    "nx": "^24.1.0"
+  }
+}

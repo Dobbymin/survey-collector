@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+
+# 설치 시 빌드 스크립트 실행을 허용할 의존성 (pnpm approve-builds)
+allowBuilds:
+  nx: true
+
+# 공급망 정책 예외: 새 의존성이 "too new"로 차단되면 이 목록에 추가한다.
+minimumReleaseAgeExclude:
+  - "@types/react"
