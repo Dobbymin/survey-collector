@@ -4,6 +4,7 @@ import { getLocalTodayIso, getProgressStatus, type SurveyListItem } from '../../
 import { SafeLink } from '../../components/SafeLink'
 import { useDeleteSurvey, useUpdateParticipation } from '../../hooks/useParticipation'
 import { ProgressBadge, StatusBadge } from '../participation/StatusBadge'
+import { ConditionBadges } from './ConditionBadges'
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
@@ -151,6 +152,9 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
       data-deadline={survey.deadline_sort ?? ''}
       data-source={sourceLabel}
       data-reward={survey.reward ?? ''}
+      data-has-reward={String(survey.has_reward)}
+      data-requires-login={survey.requires_login === null ? 'unknown' : String(survey.requires_login)}
+      data-sns-platforms={(survey.sns_platforms ?? []).join(',')}
       className="border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 py-3 last:border-b-0 hover:bg-[var(--surface-hover)]/60"
     >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -175,6 +179,8 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
             </span>
           </div>
 
+          <ConditionBadges survey={survey} />
+
           {survey.description && (
             <p className="line-clamp-1 text-xs text-[var(--text-secondary)]">
               {survey.description}
@@ -185,7 +191,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
             <span>
               보상:{' '}
               <span className="font-medium text-[var(--text-primary)]">
-                {survey.reward?.trim() || '없음'}
+                {survey.reward?.trim() || (survey.has_reward === 1 ? '있음 (내용 미기재)' : '없음')}
               </span>
             </span>
             <span>

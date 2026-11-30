@@ -42,6 +42,24 @@ export const STATUS_LABELS: Record<ParticipationStatus, string> = {
 
 export type SurveySort = 'recent' | 'deadline' | 'deadline_desc'
 
+// 로그인 필요 여부 필터 (API requires_login 쿼리). '' = 전체
+export type LoginFilter = 'true' | 'false' | 'unknown'
+
+// 백엔드 survey_meta.SNS_PLATFORMS와 같은 순서·값
+export const SNS_PLATFORM_LABELS = {
+  x: 'X',
+  instagram: '인스타그램',
+  youtube: '유튜브',
+  facebook: '페이스북',
+  tiktok: '틱톡',
+  threads: '스레드',
+  naver_blog: '네이버 블로그',
+  kakao: '카카오',
+  other: '기타 SNS',
+} as const
+
+export type SnsPlatform = keyof typeof SNS_PLATFORM_LABELS
+
 export interface SurveyListItem {
   id: number
   source_url: string
@@ -59,8 +77,12 @@ export interface SurveyListItem {
   requires_login: number | null
   requires_sns_post: number | null
   sns_post_details: string | null
+  // 필요한 SNS/유튜브 플랫폼 (없으면 빈 배열)
+  sns_platforms: SnsPlatform[]
   eligibility: string | null
   personal_data_required: number | null
+  // 보상 여부: 항상 1(있음) 또는 0(없음)
+  has_reward: number
   reward: string | null
 }
 

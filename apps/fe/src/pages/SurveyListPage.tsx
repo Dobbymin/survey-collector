@@ -11,12 +11,14 @@ export function SurveyListPage() {
   const search = useUiStore((state) => state.search)
   const statusFilter = useUiStore((state) => state.statusFilter)
   const progressFilter = useUiStore((state) => state.progressFilter)
+  const loginFilter = useUiStore((state) => state.loginFilter)
   const sort = useUiStore((state) => state.sort)
   const debouncedSearch = useDebouncedValue(search)
 
   const { data, isPending, isError, error, refetch } = useSurveys({
     search: debouncedSearch,
     status: statusFilter,
+    requires_login: loginFilter || undefined,
     sort,
     page: 1,
     limit: 100,

@@ -65,7 +65,7 @@ def _backfill_survey_url_keys(conn: sqlite3.Connection) -> list[tuple[int, int, 
         "SELECT id, survey_url_key FROM surveys WHERE survey_url_key IS NOT NULL")}
     duplicates = []
     rows = conn.execute(
-        "SELECT id, survey_url FROM surveys WHERE survey_url_key IS NULL ORDER BY id"
+        "SELECT id, survey_url FROM surveys WHERE survey_url_key IS NULL AND status != 'duplicate' ORDER BY id"
     ).fetchall()
     for survey_id, url in rows:
         key = survey_url_key(url)
