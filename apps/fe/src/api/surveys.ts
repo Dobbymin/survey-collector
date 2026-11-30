@@ -1,6 +1,7 @@
 import { apiClient } from './axios'
 import type {
   CollectResult,
+  LoginFilter,
   ParticipationStatus,
   Survey,
   SurveyListResponse,
@@ -11,6 +12,8 @@ export interface SurveyListParams {
   search?: string
   status?: ParticipationStatus | ''
   sort?: SurveySort
+  // 생략(undefined)하면 전체. 빈 문자열은 보내지 않는다 (API가 422로 거부).
+  requires_login?: LoginFilter
   page?: number
   limit?: number
 }

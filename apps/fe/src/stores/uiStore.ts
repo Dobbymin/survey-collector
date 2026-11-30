@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ParticipationStatus, ProgressStatus, SurveySort } from '../types/api'
+import type { LoginFilter, ParticipationStatus, ProgressStatus, SurveySort } from '../types/api'
 
 interface UiState {
   sidebarOpen: boolean
@@ -12,10 +12,12 @@ interface UiState {
   search: string
   statusFilter: ParticipationStatus | ''
   progressFilter: ProgressStatus | ''
+  loginFilter: LoginFilter | ''
   sort: SurveySort
   setSearch: (value: string) => void
   setStatusFilter: (value: ParticipationStatus | '') => void
   setProgressFilter: (value: ProgressStatus | '') => void
+  setLoginFilter: (value: LoginFilter | '') => void
   setSort: (value: SurveySort) => void
 }
 
@@ -29,9 +31,11 @@ export const useUiStore = create<UiState>((set) => ({
   search: '',
   statusFilter: '',
   progressFilter: '',
+  loginFilter: '',
   sort: 'recent',
   setSearch: (search) => set({ search }),
   setStatusFilter: (statusFilter) => set({ statusFilter }),
   setProgressFilter: (progressFilter) => set({ progressFilter }),
+  setLoginFilter: (loginFilter) => set({ loginFilter }),
   setSort: (sort) => set({ sort }),
 }))

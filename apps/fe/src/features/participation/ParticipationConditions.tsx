@@ -1,4 +1,5 @@
 import type { Survey } from '../../types/api'
+import { platformLabels } from '../surveys/ConditionBadges'
 
 // 1=필요, 0=불필요, null=미확인
 function triLabel(value: number | null, positive: string, negative: string): string {
@@ -20,12 +21,21 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
       className: triClass(survey.requires_login),
     },
     {
-      label: 'SNS 게시',
+      label: 'SNS 활동',
       value: triLabel(survey.requires_sns_post, '필요', '불필요'),
       className: triClass(survey.requires_sns_post),
     },
     {
-      label: 'SNS 게시 조건',
+      label: '필요 플랫폼',
+      value: survey.sns_platforms?.length ? platformLabels(survey.sns_platforms) : '없음',
+    },
+    {
+      label: '유튜브',
+      value: survey.sns_platforms?.includes('youtube') ? '필요' : '불필요',
+      className: survey.sns_platforms?.includes('youtube') ? 'font-medium text-red-700' : undefined,
+    },
+    {
+      label: 'SNS 활동 조건',
       value: survey.sns_post_details || '미확인',
     },
     {
@@ -38,8 +48,13 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
       className: triClass(survey.personal_data_required),
     },
     {
-      label: '참여 보상',
-      value: survey.reward || '미확인',
+      label: '보상 여부',
+      value: survey.has_reward === 1 ? '있음' : '없음',
+      className: survey.has_reward === 1 ? 'font-medium text-blue-700' : undefined,
+    },
+    {
+      label: '보상 내용',
+      value: survey.reward || (survey.has_reward === 1 ? '내용 미기재' : '없음'),
     },
   ]
 

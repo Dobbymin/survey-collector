@@ -44,3 +44,9 @@ def make_survey(client, source_url, title, survey_url=None, deadline=None):
 def _no_x_request_pacing(monkeypatch):
     """운영용 X 호출 간격(2초)을 테스트에서는 끈다."""
     monkeypatch.setattr(collect_x, "X_REQUEST_INTERVAL_SEC", 0)
+
+
+@pytest.fixture(autouse=True)
+def _no_short_url_network(monkeypatch):
+    """단축 URL 해제(HEAD 요청)를 테스트에서 네트워크 없이 '리다이렉트 없음'으로 처리한다."""
+    monkeypatch.setattr(collect, "_head_location", lambda url, timeout: None)

@@ -1,4 +1,4 @@
-import type { ParticipationStatus, ProgressStatus, SurveySort } from '../../types/api'
+import type { LoginFilter, ParticipationStatus, ProgressStatus, SurveySort } from '../../types/api'
 import { useUiStore } from '../../stores/uiStore'
 
 const STATUS_TABS: Array<{ value: ParticipationStatus | ''; label: string }> = [
@@ -14,6 +14,8 @@ export function SurveyFilters() {
   const setStatusFilter = useUiStore((state) => state.setStatusFilter)
   const progressFilter = useUiStore((state) => state.progressFilter)
   const setProgressFilter = useUiStore((state) => state.setProgressFilter)
+  const loginFilter = useUiStore((state) => state.loginFilter)
+  const setLoginFilter = useUiStore((state) => state.setLoginFilter)
   const sort = useUiStore((state) => state.sort)
   const setSort = useUiStore((state) => state.setSort)
 
@@ -64,6 +66,17 @@ export function SurveyFilters() {
           <option value="OPEN">진행중</option>
           <option value="CLOSED">마감</option>
           <option value="UNKNOWN">마감 미정</option>
+        </select>
+        <select
+          value={loginFilter}
+          onChange={(event) => setLoginFilter(event.target.value as LoginFilter | '')}
+          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          aria-label="로그인 필요 여부 필터"
+        >
+          <option value="">로그인 전체</option>
+          <option value="false">로그인 불필요</option>
+          <option value="true">로그인 필요</option>
+          <option value="unknown">로그인 미확인</option>
         </select>
         <select
           value={sort}

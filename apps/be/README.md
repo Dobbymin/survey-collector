@@ -13,6 +13,7 @@ FastAPI 백엔드 (Python 3.11, stdlib sqlite3). 의존성은 uv(`pyproject.toml
 | `scripts/x_search.mjs` | X 검색 Node 래퍼 (`/root/xactions-tooling` 의존) |
 | `init_db.py` / `migrate_db.py` | 스키마 생성 / 비파괴 마이그레이션 |
 | `settings.py` | 경로 설정 (아래 환경 변수) |
+| `survey_meta.py` | 중복 판별 키(`survey_url_key`), 보상 여부(`has_reward`), SNS/유튜브 플랫폼 정규화 |
 | `static/index.html` | FE 빌드가 없을 때의 레거시 페이지 |
 
 ## 명령
@@ -48,3 +49,12 @@ uv add <pkg> / uv add --dev <pkg>
 | `auth_error: true` | 세션이 완전히 무효 | 위와 동일 |
 | `timed_out: true`, `skipped_sources_by_time > 0` | 실행 시간 예산(10분, `RUN_TIME_BUDGET_SEC`) 소진 | 조치 불필요. 남은 소스·게시물은 다음 실행에서 처리. 수동 실행 시 `--time-budget <초>`(0=무제한) |
 | `failed > 0`, `JSONDecodeError` | Hermes가 두 번 연속 JSON이 아닌 답을 반환 | 게시물별 최대 3회(`MAX_FAILED_ATTEMPTS`)까지 다음 실행에서 자동 재시도 |
+
+## 수집 규칙 (설문 조건)
+
+- **중복 수집 금지**: 설문 URL을 정규화한 `survey_url_key`(Google Forms/Naver Form은 폼 ID, 추적 파라미터·스킴·`www` 무시, 단축 URL은 해제)가 같으면 저장하지 않는다. UNIQUE 인덱스로 이중 보장하며, 수동 수집(`/api/collect`)은 409를 반환한다. 기존 중복은 삭제하지 않고 `status='duplicate'`로 표시해 목록·통계에서 뺀다.
+- **보상**: `has_reward`는 항상 1(있음) 또는 0(없음). 상세 내용은 `reward`.
+- **로그인**: `requires_login` 1/0/NULL(미확인). 목록 API `?requires_login=true|false|unknown`.
+- **SNS/유튜브**: `sns_platforms` 배열(`x`, `instagram`, `youtube`, `facebook`, `tiktok`, `threads`, `naver_blog`, `kakao`, `other`).
+
+스키마 변경 후에는 `uv run python migrate_db.py --resolve-short-urls`를 실행한다 (비파괴·멱등, 단축 URL 해제는 네트워크 사용).

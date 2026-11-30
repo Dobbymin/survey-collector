@@ -7,9 +7,17 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from collect import HermesRateLimitError, extract_survey, generate_pickle_instruction, save_survey
+from collect import (
+    DuplicateSurveyError,
+    HermesRateLimitError,
+    extract_survey,
+    generate_pickle_instruction,
+    resolve_short_url,
+    save_survey,
+)
 
 from settings import DB_PATH, STATIC_DIR
+from survey_meta import load_platforms
 from settings import FE_DIST_DIR as DIST_DIR
 
 app = FastAPI(
@@ -123,6 +131,14 @@ class StatusUpdateRequest(BaseModel):
     participation_notes: str | None = Field(default=None, max_length=5000)
 
 
+def survey_out(row) -> dict:
+    """DB 행을 API 응답으로 변환한다. sns_platforms(JSON 텍스트)는 배열로 푼다."""
+    data = dict(row)
+    if "sns_platforms" in data:
+        data["sns_platforms"] = load_platforms(data["sns_platforms"])
+    return data
+
+
 @app.get("/")
 def homepage():
     index = DIST_DIR / "index.html"
@@ -149,6 +165,8 @@ def list_surveys(
     # open=true: 마감(deadline_sort < 오늘)이 지난 설문을 제외한다. 마감 미정(NULL)은
     # 임의 만료 처리하지 않으므로 포함한다. 기본 false로 기존 응답을 그대로 유지한다.
     open: bool = Query(default=False),
+    # 로그인 필요 여부 필터: true=필요, false=불필요, unknown=미확인. 생략하면 전체.
+    requires_login: Literal["true", "false", "unknown"] | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=20, ge=1, le=100),
 ):
@@ -158,7 +176,8 @@ def list_surveys(
     offset = (page - 1) * limit
 
     with get_db() as conn:
-        conditions = []
+        # 마이그레이션이 찾은 기존 중복(status='duplicate')은 목록에서 숨긴다 (상세 조회는 유지).
+        conditions = ["status != 'duplicate'"]
         params: list = []
 
         if search:
@@ -171,6 +190,12 @@ def list_surveys(
         if status:
             conditions.append("participation_status = ?")
             params.append(status)
+
+        if requires_login == "unknown":
+            conditions.append("requires_login IS NULL")
+        elif requires_login is not None:
+            conditions.append("requires_login = ?")
+            params.append(1 if requires_login == "true" else 0)
 
         if open:
             conditions.append(
@@ -197,8 +222,8 @@ def list_surveys(
             SELECT id, source_url, source_author, source_posted_at,
                    title, description, survey_url,
                    deadline, deadline_sort, collected_at, status, participation_status,
-                   requires_login, requires_sns_post, sns_post_details,
-                   eligibility, personal_data_required, reward
+                   requires_login, requires_sns_post, sns_post_details, sns_platforms,
+                   eligibility, personal_data_required, has_reward, reward
             FROM surveys
             {where}
             ORDER BY {order_by}
@@ -208,11 +233,12 @@ def list_surveys(
         ).fetchall()
 
     return {
-        "items": [dict(row) for row in rows],
+        "items": [survey_out(row) for row in rows],
         "total": total,
         "page": page,
         "limit": limit,
     }
+
 
 
 @app.get("/api/surveys/{survey_id}")
@@ -226,7 +252,7 @@ def get_survey(survey_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="Survey not found")
 
-    return dict(row)
+    return survey_out(row)
 
 
 @app.delete("/api/surveys/{survey_id}")
@@ -276,7 +302,7 @@ def update_status(survey_id: int, request: StatusUpdateRequest):
                 "SELECT * FROM surveys WHERE id = ?",
                 (survey_id,),
             ).fetchone()
-            return dict(row)
+            return survey_out(row)
 
         sets = ["updated_at = datetime('now', 'localtime')"]
         params: list = []
@@ -310,7 +336,7 @@ def update_status(survey_id: int, request: StatusUpdateRequest):
             (survey_id,),
         ).fetchone()
 
-    return dict(row)
+    return survey_out(row)
 
 
 @app.post("/api/surveys/{survey_id}/instruction")
@@ -354,7 +380,7 @@ def create_instruction(survey_id: int):
             (survey_id,),
         ).fetchone()
 
-    return dict(row)
+    return survey_out(row)
 
 
 @app.post("/api/collect")
@@ -382,7 +408,14 @@ def collect_survey(request: CollectRequest):
             "data": data,
         }
 
-    save_survey(request.source_url, request.source_text, data)
+    data["survey_url"] = resolve_short_url(data.get("survey_url"))
+    try:
+        save_survey(request.source_url, request.source_text, data)
+    except DuplicateSurveyError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": "이미 수집된 설문입니다.", "existing_id": exc.existing_id},
+        )
 
     return {
         "saved": True,
@@ -395,7 +428,7 @@ def collect_survey(request: CollectRequest):
 def stats():
     with get_db() as conn:
         total = conn.execute(
-            "SELECT COUNT(*) FROM surveys"
+            "SELECT COUNT(*) FROM surveys WHERE status != 'duplicate'"
         ).fetchone()[0]
 
         # 기존 응답 형식 유지: status는 수집 상태 컬럼(레거시), 아래 counts는 참여 상태 집계다.
@@ -406,18 +439,18 @@ def stats():
         counts = {
             row[0]: row[1]
             for row in conn.execute(
-                "SELECT participation_status, COUNT(*) FROM surveys GROUP BY participation_status"
+                "SELECT participation_status, COUNT(*) FROM surveys WHERE status != 'duplicate' GROUP BY participation_status"
             ).fetchall()
         }
 
         open_count = conn.execute(
-            "SELECT COUNT(*) FROM surveys WHERE deadline_sort >= date('now', 'localtime')"
+            "SELECT COUNT(*) FROM surveys WHERE status != 'duplicate' AND deadline_sort >= date('now', 'localtime')"
         ).fetchone()[0]
         closed_count = conn.execute(
-            "SELECT COUNT(*) FROM surveys WHERE deadline_sort IS NOT NULL AND deadline_sort < date('now', 'localtime')"
+            "SELECT COUNT(*) FROM surveys WHERE status != 'duplicate' AND deadline_sort IS NOT NULL AND deadline_sort < date('now', 'localtime')"
         ).fetchone()[0]
         unknown_deadline_count = conn.execute(
-            "SELECT COUNT(*) FROM surveys WHERE deadline_sort IS NULL"
+            "SELECT COUNT(*) FROM surveys WHERE status != 'duplicate' AND deadline_sort IS NULL"
         ).fetchone()[0]
 
     return {
