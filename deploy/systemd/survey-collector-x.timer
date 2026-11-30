@@ -1,8 +1,8 @@
 [Unit]
-Description=Run Survey Collector X Automation 3 times daily
+Description=Run Survey Collector X Automation 4 times daily (00,06,12,18 KST)
 
 [Timer]
-OnCalendar=*-*-* 09,15,21:00:00
+OnCalendar=*-*-* 00,06,12,18:00:00
 RandomizedDelaySec=5m
 Persistent=false
 
