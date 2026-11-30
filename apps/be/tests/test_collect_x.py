@@ -392,3 +392,14 @@ def test_skips_invalid_and_duplicate_survey_urls(isolated_env, monkeypatch):
     assert summary["skipped_invalid"] == 1
     assert summary["skipped_dup_url"] == 1
     assert summary["saved"] == 1
+
+
+def test_x_sources_are_paced(isolated_env, monkeypatch):
+    db_path, data_dir = isolated_env
+    monkeypatch.setattr(collect_x, "X_REQUEST_INTERVAL_SEC", 2.0)
+    slept = []
+    monkeypatch.setattr(collect_x.time, "sleep", slept.append)
+    monkeypatch.setattr(collect_x, "run_x_search", lambda kw, limit=10: {"ok": True, "items": []})
+    collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
+    # 키워드 3개 → 첫 호출 전에는 대기하지 않고, 이후 호출마다 2초씩
+    assert slept == [2.0] * (len(collect_x.KEYWORDS) - 1)

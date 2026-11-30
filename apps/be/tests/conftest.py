@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import collect
+import collect_x
 import main
 from init_db import init_db
 from migrate_db import migrate_db
@@ -37,3 +38,9 @@ def make_survey(client, source_url, title, survey_url=None, deadline=None):
         return conn.execute(
             "SELECT id FROM surveys WHERE source_url = ?", (source_url,)
         ).fetchone()[0]
+
+
+@pytest.fixture(autouse=True)
+def _no_x_request_pacing(monkeypatch):
+    """운영용 X 호출 간격(2초)을 테스트에서는 끈다."""
+    monkeypatch.setattr(collect_x, "X_REQUEST_INTERVAL_SEC", 0)

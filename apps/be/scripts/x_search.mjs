@@ -113,6 +113,17 @@ async function loadSession(scraper) {
   }
 }
 
+// The `twid` session cookie ("u=<id>") already holds the logged-in account id.
+// Reading it avoids scraper.me() -> UserByRestId, which X's Cloudflare edge answers
+// with a 403 challenge page (HTML) from this server while every other operation,
+// including Following, keeps returning 200 on the same session.
+async function loggedInUserId(scraper) {
+  const twid = (await scraper.getCookies()).find((c) => c.name === 'twid')?.value || '';
+  const id = decodeURIComponent(twid).replace(/^"?u=/, '').replace(/"$/, '');
+  if (/^\d+$/.test(id)) return id;
+  return (await scraper.me()).id;
+}
+
 async function searchFetch(url, init = {}) {
   const req = await withHttp2({ ...init }, globalThis.fetch);
   const res = await fetchWithDispatcher(globalThis.fetch, url, req);
@@ -137,9 +148,8 @@ async function main() {
   await loadSession(scraper);
 
   if (mode === 'following') {
-    const me = await scraper.me();
     const accounts = [];
-    for await (const profile of scraper.getFollowing(me.id, limit)) {
+    for await (const profile of scraper.getFollowing(await loggedInUserId(scraper), limit)) {
       if (profile?.username) accounts.push(profile.username);
       if (accounts.length >= limit) break;
     }
