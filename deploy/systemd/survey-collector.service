@@ -8,7 +8,7 @@ User=root
 WorkingDirectory=/root/survey-collector/apps/be
 # .venv는 apps/be에서 `uv sync --frozen --no-dev`로 생성한다.
 ExecStart=/root/survey-collector/apps/be/.venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000
-# collect.py가 subprocess.run(["hermes", ...])로 Hermes CLI를 실행하므로 PATH 필요
+# collect.py가 `hermes --print-runtime-command`로 Hermes 런타임 Python을 찾으므로 PATH 필요
 Environment=PATH=/root/.hermes/hermes-agent/.hermes/bin:/usr/local/bin:/usr/bin:/bin
 # 기본값: DB=apps/be/data/surveys.db, FE 빌드=apps/fe/dist (apps/be/settings.py)
 #Environment=SURVEY_DB_PATH=/root/survey-collector/apps/be/data/surveys.db

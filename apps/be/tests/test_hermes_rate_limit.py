@@ -42,6 +42,21 @@ def _scripted_run(monkeypatch, responses):
 
 
 # --- run_hermes ---
+def test_run_hermes_never_starts_hermes_agent(monkeypatch):
+    # 프롬프트는 argv가 아닌 stdin으로, 도구 없는 브리지에만 전달한다.
+    seen = {}
+
+    def fake_run(cmd, *args, **kwargs):
+        seen.update(cmd=cmd, input=kwargs.get("input"))
+        return _proc(0, "ok")
+
+    monkeypatch.setattr(collect.subprocess, "run", fake_run)
+    collect.run_hermes("untrusted post")
+    assert seen == {"cmd": ["python3", "-I", str(collect.LLM_BRIDGE)], "input": "untrusted post"}
+    assert collect.LLM_BRIDGE.is_file()
+    assert "tools=" not in collect.LLM_BRIDGE.read_text(encoding="utf-8")
+
+
 def test_run_hermes_retries_rate_limit_then_succeeds(monkeypatch):
     calls = _scripted_run(monkeypatch, [_proc(2, RATE_LIMIT_STDOUT), _proc(0, "ok")])
     slept = []

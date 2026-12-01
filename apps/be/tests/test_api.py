@@ -351,6 +351,7 @@ def test_instruction_hermes_missing_executes_real_failure_path(client, monkeypat
     survey_id = make_survey(client, "https://x.com/s/23", "설문 실패4")
     seed_instruction(client, survey_id)
 
+    monkeypatch.setattr(collect, "_hermes_python", lambda: "hermes")
     real_run = collect.subprocess.run
 
     def run_without_hermes(*args, **kwargs):
