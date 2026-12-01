@@ -32,8 +32,9 @@ ACCOUNT_TWEET_LIMIT = 20
 FOLLOWING_LIMIT = 50
 MAX_POST_AGE_DAYS = 14
 
-KEYWORDS = ("설문조사", "설문 참여", "설문조사 사례비")
-SEARCH_LIMIT = 10
+# 앞에서부터 검색한다: 시간 예산이 모자라도 저장 비율이 높았던 키워드가 먼저 실행된다.
+KEYWORDS = ("설문 참여", "설문조사 사례비", "설문조사", "설문 부탁", "설문 기프티콘", "구글폼 설문")
+SEARCH_LIMIT = 20
 MAX_FAILED_ATTEMPTS = 3
 # Hermes LLM 공급자 rate limit(HTTP 429) 시 재시도 대기(초). 모두 실패하면 이번 실행의
 # 남은 분석을 중단하고, 해당 게시물은 캐시에 기록하지 않아 다음 실행에서 다시 분석한다.
@@ -153,6 +154,14 @@ def save_cache_atomic(cache_path: Path, cache: dict[str, dict]) -> None:
     finally:
         if tmp_path is not None:
             tmp_path.unlink(missing_ok=True)
+
+
+def rotate_accounts(accounts: list[str], start: object) -> list[str]:
+    """Rotate so that `start` comes first; unknown or missing start keeps the order."""
+    if start not in accounts:
+        return accounts
+    i = accounts.index(start)
+    return accounts[i:] + accounts[:i]
 
 
 def should_skip_cached(entry: dict | None) -> bool:
@@ -394,6 +403,7 @@ def run_collection(
     lock_path = runtime_dir / "collect_x.lock"
     cache_path = runtime_dir / "x_cache.json"
     raw_dir = runtime_dir / "x_raw"
+    state_path = runtime_dir / "x_state.json"
 
     try:
         with lock_path.open("a+", encoding="utf-8") as lock_fh:
@@ -419,18 +429,24 @@ def run_collection(
                 if following_auth_err:
                     summary["auth_error"] = True
 
+                # 지난 실행에서 끝내지 못한 계정부터 시작해, 뒤쪽 계정이 계속 밀리지 않게 한다.
+                target_accounts = rotate_accounts(
+                    target_accounts, load_cache(state_path).get("next_account")
+                )
                 sources: list[tuple[str, callable]] = [
-                    (f"@{acct}", lambda a=acct: run_x_user_tweets(a, account_limit))
-                    for acct in target_accounts
-                ] + [
                     (kw, lambda k=kw: run_x_search(k, limit))
                     for kw in keywords
+                ] + [
+                    (f"@{acct}", lambda a=acct: run_x_user_tweets(a, account_limit))
+                    for acct in target_accounts
                 ]
+                unfinished: set[int] = set()  # 시간·rate limit 때문에 끝내지 못한 소스 번호
 
                 for idx, (source_label, fetcher) in enumerate(sources, start=1):
                     if remaining() <= 0:
                         summary["timed_out"] = True
                         summary["skipped_sources_by_time"] = len(sources) - idx + 1
+                        unfinished.add(idx)
                         break
                     if idx > 1 and X_REQUEST_INTERVAL_SEC > 0:
                         time.sleep(X_REQUEST_INTERVAL_SEC)
@@ -490,12 +506,14 @@ def run_collection(
                         if summary["rate_limited"]:
                             # 공급자가 막힌 상태: 더 두드리지 않고 다음 실행으로 미룬다(캐시 미기록).
                             summary["deferred"] += 1
+                            unfinished.add(idx)
                             continue
 
                         if remaining() <= 0:
                             # 시간 예산 소진: 분석하지 않고 다음 실행으로 미룬다(캐시 미기록).
                             summary["timed_out"] = True
                             summary["deferred"] += 1
+                            unfinished.add(idx)
                             continue
 
                         prev_attempts = int((prev_entry or {}).get("attempts") or 0)
@@ -585,6 +603,7 @@ def run_collection(
                             summary["analyzed"] -= 1
                             summary["deferred"] += 1
                             summary["rate_limited"] = True
+                            unfinished.add(idx)
                             summary["last_error"] = format_safe_error(exc, source_text)
                             continue
                         except Exception as exc:
@@ -601,6 +620,13 @@ def run_collection(
                             summary["last_error"] = safe_err
 
                         save_cache_atomic(cache_path, cache)
+
+                # 키워드는 매번 처음부터 돌므로 계정 위치만 기록한다. 끝내지 못한 계정이 없으면 그대로 둔다.
+                first_account_idx = len(keywords) + 1
+                pending = [i for i in unfinished if i >= first_account_idx]
+                if pending:
+                    resume = target_accounts[min(pending) - first_account_idx]
+                    save_cache_atomic(state_path, {"next_account": resume})
 
                 all_failed = len(sources) > 0 and len(summary["keyword_errors"]) >= len(sources)
                 # rate limit 자체는 실패가 아니다(다음 실행에서 재시도). 단, 이번 실행에서 분석을

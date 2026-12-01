@@ -117,8 +117,8 @@ def test_dedup_across_keywords(isolated_env, monkeypatch):
 
     code, summary = collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
     assert code == 0
-    assert summary["searched"] == 3
-    assert summary["skipped_dup"] == 2
+    assert summary["searched"] == len(collect_x.KEYWORDS)
+    assert summary["skipped_dup"] == len(collect_x.KEYWORDS) - 1
     assert summary["not_survey"] == 1
     assert len(calls) == 1
 
@@ -153,7 +153,7 @@ def test_zero_results_vs_search_errors_and_auth_error(isolated_env, monkeypatch)
     )
     code, summary = collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
     assert code == 1
-    assert len(summary["keyword_errors"]) == 3
+    assert len(summary["keyword_errors"]) == len(collect_x.KEYWORDS)
 
 
 def test_extract_success_not_survey_and_exception(isolated_env, monkeypatch):
@@ -401,5 +401,5 @@ def test_x_sources_are_paced(isolated_env, monkeypatch):
     monkeypatch.setattr(collect_x.time, "sleep", slept.append)
     monkeypatch.setattr(collect_x, "run_x_search", lambda kw, limit=10: {"ok": True, "items": []})
     collect_x.run_collection(**_kw_only(data_dir=data_dir, db_path=db_path))
-    # 키워드 3개 → 첫 호출 전에는 대기하지 않고, 이후 호출마다 2초씩
+    # 키워드마다 → 첫 호출 전에는 대기하지 않고, 이후 호출마다 2초씩
     assert slept == [2.0] * (len(collect_x.KEYWORDS) - 1)
