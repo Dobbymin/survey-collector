@@ -9,6 +9,7 @@ FastAPI 백엔드 (Python 3.11, stdlib sqlite3). 의존성은 uv(`pyproject.toml
 |------|------|
 | `main.py` | FastAPI 앱 (API + `apps/fe/dist` 서빙) |
 | `collect.py` | Hermes 기반 설문 추출·저장, Pickle 지시문 생성 |
+| `llm_bridge.py` | 도구 없는 단일 LLM 요청 (Hermes 런타임 Python으로 실행) |
 | `collect_x.py` | X 검색 자동 수집 (systemd timer, 매일 00·06·12·18시, 1회 최대 10분) |
 | `scripts/x_search.mjs` | X 검색 Node 래퍼 (`/root/xactions-tooling` 의존) |
 | `init_db.py` / `migrate_db.py` | 스키마 생성 / 비파괴 마이그레이션 |
@@ -51,6 +52,21 @@ sqlite3 data/surveys.db "SELECT date(collected_at) AS day, COUNT(*) FROM surveys
   WHERE status != 'duplicate' AND (deadline_sort IS NULL OR deadline_sort >= date(collected_at))
   GROUP BY day ORDER BY day DESC LIMIT 14;"
 ```
+
+## LLM 호출과 프롬프트 인젝션
+
+프롬프트에는 신뢰할 수 없는 X 게시물 본문이 들어가고 서비스는 root로 실행된다. 그래서 도구와
+메모리를 불러오고 승인을 자동 통과시키는 `hermes -z`는 쓰지 않는다. `llm_bridge.py`가 Hermes의
+`call_llm`을 도구 정의 없이 호출하므로 모델 응답으로 명령이 실행되지 않는다. 모델과 인증 정보는
+Hermes 설정을 그대로 쓴다. `call_llm`은 Hermes 내부 API이므로 `hermes update` 뒤에는 다음 수집
+결과의 `failed`를 확인한다.
+
+도구가 없으므로 모델은 게시물의 링크를 열지 않는다. 본문이 링크뿐인 게시물은 설문으로 판별하지
+못할 수 있고, 비설문으로 판별된 게시물은 다시 분석하지 않는다.
+
+이 방식이 막지 못하는 것: 게시물의 지시가 추출 결과(제목·설명·설문 URL 등)나 작업 지시문의
+내용을 바꿀 수 있다. 프롬프트에 본문의 지시를 따르지 말라고 적었지만 보장은 아니다. 지시문은
+에이전트에 전달하기 전에 읽어 본다.
 
 ## 운영 트러블슈팅
 

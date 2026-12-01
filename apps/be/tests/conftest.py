@@ -50,3 +50,9 @@ def _no_x_request_pacing(monkeypatch):
 def _no_short_url_network(monkeypatch):
     """단축 URL 해제(HEAD 요청)를 테스트에서 네트워크 없이 '리다이렉트 없음'으로 처리한다."""
     monkeypatch.setattr(collect, "_head_location", lambda url, timeout: None)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_hermes_python(monkeypatch):
+    """Hermes 설치 없이도(CI) 돌도록 런타임 Python 경로 조회를 고정한다."""
+    monkeypatch.setattr(collect, "_hermes_python", lambda: "python3")
