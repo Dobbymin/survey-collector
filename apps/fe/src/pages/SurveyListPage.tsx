@@ -20,12 +20,14 @@ export function SurveyListPage() {
     status: statusFilter,
     requires_login: loginFilter || undefined,
     sort,
+    // 서버에서 걸러야 limit 100 안에 마감 지난 설문이 섞이지 않는다.
+    open: progressFilter === 'ACTIVE' || undefined,
     page: 1,
     limit: 100,
   })
 
   const filteredItems = data
-    ? progressFilter
+    ? progressFilter && progressFilter !== 'ACTIVE'
       ? data.items.filter((item) => getProgressStatus(item.deadline_sort) === progressFilter)
       : data.items
     : []

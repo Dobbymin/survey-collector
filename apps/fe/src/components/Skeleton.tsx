@@ -28,28 +28,15 @@ export function SurveyListSkeleton({
           aria-hidden="true"
           className="border-b border-[var(--border-subtle)] px-4 py-3 last:border-b-0"
         >
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="min-w-0 flex-1 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <SkeletonBlock className="h-5 w-48 max-w-full" />
-                <SkeletonBlock className="h-5 w-12" />
-                <SkeletonBlock className="h-5 w-14" />
-                <SkeletonBlock className="h-5 w-12" />
-              </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <SkeletonBlock className="h-5 w-48 max-w-full" />
               <SkeletonBlock className="h-4 w-3/4 max-w-md" />
-              <div className="flex flex-wrap items-center gap-4">
-                <SkeletonBlock className="h-4 w-24" />
-                <SkeletonBlock className="h-4 w-32" />
-                <SkeletonBlock className="h-4 w-32" />
-              </div>
             </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <SkeletonBlock className="h-6 w-16 rounded-md" />
-              <SkeletonBlock className="h-6 w-16 rounded-md" />
-              <SkeletonBlock className="h-6 w-16 rounded-md" />
-              <SkeletonBlock className="h-6 w-11 rounded-md" />
-              <SkeletonBlock className="h-6 w-11 rounded-md" />
+            <SkeletonBlock className="h-9 w-20" />
+            <div className="flex shrink-0 items-center gap-2">
+              <SkeletonBlock className="h-7 w-16 rounded-md" />
+              <SkeletonBlock className="h-7 w-16 rounded-md" />
             </div>
           </div>
         </div>

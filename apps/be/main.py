@@ -38,7 +38,7 @@ PARTICIPATION_STATUSES = frozenset(
 # AI Agent(피클·Muse 등)가 홈페이지 접속 직후 읽고 주기적으로 실행할 프롬프트.
 # 프론트엔드 메인 페이지와 GET /api/agent-instructions가 이 응답을 단일 출처로 공유한다.
 AGENT_INSTRUCTIONS = {
-    "version": 4,
+    "version": 5,
     "audience": "AI Agent (피클, Muse 등)",
     "summary": (
         "이 홈페이지에 접속한 AI Agent는 주기적으로 설문 목록에서 진행중이면서 미참여인 설문을 "
@@ -62,8 +62,8 @@ AGENT_INSTRUCTIONS = {
             "n": 2,
             "action": "필터 및 마감일순 정렬",
             "detail": (
-                "진행 상태 필터에서 '진행중'(필요 시 '마감 미정' 포함), "
-                "참여 상태 필터에서 '미참여', 정렬 기준에서 '마감일순'을 선택한다."
+                "목록의 기본값은 진행 상태 '마감 제외'(마감 미정 포함), 참여 상태 '미참여', "
+                "정렬 '마감일순'이다. 다르게 선택되어 있으면 이 값으로 맞춘다."
             ),
         },
         {

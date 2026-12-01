@@ -1,4 +1,4 @@
-import type { LoginFilter, ParticipationStatus, ProgressStatus, SurveySort } from '../../types/api'
+import type { LoginFilter, ParticipationStatus, ProgressFilter, SurveySort } from '../../types/api'
 import { useUiStore } from '../../stores/uiStore'
 
 const STATUS_TABS: Array<{ value: ParticipationStatus | ''; label: string }> = [
@@ -58,10 +58,11 @@ export function SurveyFilters() {
         />
         <select
           value={progressFilter}
-          onChange={(event) => setProgressFilter(event.target.value as ProgressStatus | '')}
+          onChange={(event) => setProgressFilter(event.target.value as ProgressFilter)}
           className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           aria-label="진행 상태 필터"
         >
+          <option value="ACTIVE">마감 제외</option>
           <option value="">전체 진행상태</option>
           <option value="OPEN">진행중</option>
           <option value="CLOSED">마감</option>
