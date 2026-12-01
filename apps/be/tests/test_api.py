@@ -17,7 +17,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 4
+    assert body["version"] == 5
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body

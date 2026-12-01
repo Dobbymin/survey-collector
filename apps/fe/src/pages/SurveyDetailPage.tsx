@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSurvey } from '../hooks/useSurveys'
 import { useDeleteSurvey } from '../hooks/useParticipation'
 import { SafeLink } from '../components/SafeLink'
+import { CopyLinkButton } from '../features/surveys/CopyLinkButton'
 import { ProgressBadge, StatusBadge } from '../features/participation/StatusBadge'
 import { ParticipationPanel } from '../features/participation/ParticipationPanel'
 import { ParticipationConditions } from '../features/participation/ParticipationConditions'
@@ -94,6 +95,12 @@ export function SurveyDetailPage() {
           >
             원본 게시물
           </SafeLink>
+          <CopyLinkButton
+            key={survey.id}
+            url={survey.survey_url || survey.source_url}
+            label={`설문 링크 복사: ${title}`}
+            className="inline-flex cursor-pointer items-center rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          />
           <button
             type="button"
             onClick={() => {

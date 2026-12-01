@@ -11,6 +11,8 @@ export const PARTICIPATION_STATUSES = [
 export type ParticipationStatus = (typeof PARTICIPATION_STATUSES)[number]
 
 export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
+// 목록 필터 값. ACTIVE = 마감 제외(진행중 + 마감 미정), '' = 전체
+export type ProgressFilter = ProgressStatus | 'ACTIVE' | ''
 
 export function getLocalTodayIso(): string {
   const now = new Date()

@@ -107,7 +107,7 @@
 ## 5. AI-Agent-Friendly UI Contract (브라우저 자동화 에이전트 규칙)
 
 1. **No Hover-Only Controls (호버 숨김 버튼 금지)**
-   - 행의 주요 액션(`설문 참여`, `URL 복사`, `완료 처리`, `원본 게시물`, `삭제`)은 DOM과 화면에 **항상** 렌더링·노출되어야 한다. `opacity-0 group-hover:opacity-100`, `hidden group-hover:flex` 사용을 금지한다.
+   - 목록 행의 액션(`설문 열기`, `완료 처리`)과 상세 화면의 액션(`설문 참여하기`, `원본 게시물`, `링크 복사`, `삭제`)은 DOM과 화면에 **항상** 렌더링·노출되어야 한다. `opacity-0 group-hover:opacity-100`, `hidden group-hover:flex` 사용을 금지한다.
 2. **Semantic & Machine-Readable Markup**
    - 페이지 이동 및 외부 URL은 실제 `href`가 포함된 네이티브 `<a href="...">` (`Link`, `SafeLink`)를 사용한다. `SafeLink`는 `aria-label` 및 표준 anchor 속성을 전달할 수 있어야 한다.
    - 모든 상태 변경·복사·삭제 액션은 네이티브 `<button type="button">`을 사용한다 (`<div onClick>` 금지).
@@ -119,17 +119,20 @@
      - `data-deadline={survey.deadline_sort ?? ''}`
      - `data-reward={survey.reward ?? ''}`
 4. **Unique & Descriptive `aria-label` on Repeated Row Controls**
-   - 반복 렌더링되는 행 내 모든 버튼/링크는 설문 ID와 제목을 포함한 고유 `aria-label`을 가진다:
-     - `aria-label="설문 #12 참여하기: {title}"`
-     - `aria-label="설문 #12 URL 복사: {title}"`
-     - `aria-label="설문 #12 참여 완료 처리: {title}"`
-     - `aria-label="설문 #12 원본 게시물: {title}"`
-     - `aria-label="설문 #12 삭제: {title}"`
+   - 반복 렌더링되는 행 내 모든 버튼/링크는 설문 제목을 포함한 `aria-label`을 가진다:
+     - `aria-label="설문 상세 보기: {title}"`
+     - `aria-label="설문 열기: {title}"`
+     - `aria-label="참여 완료로 표시: {title}"` / `aria-label="미참여로 변경: {title}"`
 5. **Explicit Absolute Dates & `tabular-nums`**
-   - 모든 마감일·수집일은 `2일 전`, `곧 마감` 같은 상대 시간 단독 표기를 금지하고 `<time dateTime="...">` 내부에 절대 날짜(`YYYY-MM-DD HH:mm` 또는 시간 정보 부재 시 `YYYY-MM-DD`, null 시 `미정`)를 표기하며 `tabular-nums`를 적용한다.
-6. **High-Density Inbox Row Anatomy (`/#/surveys`)**
-   - 설문 목록은 세로 공간을 크게 차지하는 마케팅 카드 대신 `1px` 보더로 구분된 고밀도 리스트/테이블 컨테이너로 구성한다.
-   - 각 행은 제목(`Link`), 상태/진행 배지, 보상(`reward`)·출처 메타데이터, 절대 마감일·수집일(`tabular-nums`), 상시 노출 액션 그룹을 정돈된 그리드/플렉스로 배치한다.
+   - 상대 시간(`D-1`, `D-Day`) 단독 표기를 금지한다. 마감은 `<time dateTime="YYYY-MM-DD">`의 절대 날짜를 함께 표기하고 `tabular-nums`를 적용한다. 날짜를 알 수 없으면 `마감 미정`(원문 표기가 있으면 함께)으로 표시한다.
+6. **Reward-First Row Anatomy (`/#/surveys`)**
+   - `1px` 보더로 구분한 고밀도 행. 큰 카드 그리드를 쓰지 않는다.
+   - 가장 크게: 보상 내용 (`보상 없음` / `보상 있음 (내용 미기재)`). 보조 줄: 제목(`Link`) · 출처 · 조건.
+   - 오른쪽: 마감(남은 일수 + 날짜). 오늘·내일 마감만 빨간색.
+   - 조건은 필요하다고 확인된 것만 중립 배지로 표시하고, 로그인·SNS 필요 여부가 미확인이면 `조건 일부 미확인`을 1회 표시한다. 참여 완료 행에만 상태 배지를 둔다.
+   - 설명·수집일·링크 복사·원본·삭제는 상세 화면에 둔다.
+   - `lg` 미만에서는 액션을 아랫줄로 내리고 보상을 두 줄까지 보여 준다.
+   - 목록 기본값: 참여 상태 `미참여`, 진행 상태 `마감 제외`(마감 미정 포함), 정렬 `마감일순`.
 
 ---
 
@@ -137,4 +140,4 @@
 
 1. **정적 타입 및 번들 검증**: `pnpm build` (`tsc --noEmit && vite build`) 에러 0건.
 2. **App Shell 스크롤 격리 검증**: 설문 항목 다수 렌더링 시 `<header>`(`56px`)와 `<aside>`(`240px` 데스크톱)가 뷰포트에 고정되고 `<main>` 내부만 세로 스크롤되며, 모바일(`375px`)에서 사이드바가 본문을 가리지 않는지 확인.
-3. **AI 에이전트 DOM 계약 검증**: 모든 설문 행에 `data-survey-id`, `data-status`, `data-deadline`, `data-reward`, 실제 `<a>`/`<button>`, 고유 `aria-label`, 절대 날짜 `<time>`, 상시 노출 액션 버튼이 존재하는지 확인.
+3. **AI 에이전트 DOM 계약 검증**: 모든 설문 행에 `data-survey-id`, `data-status`, `data-deadline`, `data-reward`, 실제 `<a>`/`<button>`, 제목을 포함한 `aria-label`, 마감일 `<time>`, 상시 노출 액션 버튼이 존재하는지 확인.

@@ -14,6 +14,8 @@ export interface SurveyListParams {
   sort?: SurveySort
   // 생략(undefined)하면 전체. 빈 문자열은 보내지 않는다 (API가 422로 거부).
   requires_login?: LoginFilter
+  // true면 마감 지난 설문 제외 (마감 미정은 포함)
+  open?: boolean
   page?: number
   limit?: number
 }
