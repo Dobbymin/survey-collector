@@ -12,3 +12,15 @@ dist/
 
 # Backend runtime data (DB, backups, X cache/raw, ad-hoc outputs)
 apps/be/data/
+
+# Never publish: secrets, session cookies, DB copies outside data/, ad-hoc analysis output
+.env
+.env.*
+!.env.example
+cookies*.json
+*.db
+*.db.backup*
+*.db-journal
+*.db-wal
+*.db-shm
+analysis_result.json
