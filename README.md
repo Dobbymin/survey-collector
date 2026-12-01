@@ -94,6 +94,8 @@ sudo systemctl restart survey-collector
 systemd unit 원본은 `deploy/systemd/`에 있다. 변경 시 `/etc/systemd/system/`에 복사 후
 `systemctl daemon-reload`.
 
+런타임 데이터(SQLite DB, 백업, X 캐시/원본)는 `apps/be/data/`에 있으며 git에서 제외된다.
+
 ### 접근 제한 (nginx Basic 인증)
 
 설정 예시는 `deploy/nginx/survey-collector.conf.example`에 있다. 사이트 전체에 인증을 걸고,
@@ -107,5 +109,3 @@ nginx -t && systemctl reload nginx
 
 브라우저 자동화 에이전트를 포함해 외부에서 접속하는 모든 클라이언트에 인증 정보가 필요하다.
 서버 안에서 `127.0.0.1:8000`으로 접속할 때는 필요 없다.
-
-런타임 데이터(SQLite DB, 백업, X 캐시/원본)는 `apps/be/data/`에 있으며 git에서 제외된다.
