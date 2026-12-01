@@ -16,6 +16,7 @@ export interface SurveyListParams {
   requires_login?: LoginFilter
   // true면 마감 지난 설문 제외 (마감 미정은 포함)
   open?: boolean
+  progress?: 'open' | 'closed' | 'unknown'
   page?: number
   limit?: number
 }

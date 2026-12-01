@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { fetchSurvey, fetchSurveys, type SurveyListParams } from '../api/surveys'
 
 export function surveysListKey(params: SurveyListParams) {
@@ -6,9 +6,11 @@ export function surveysListKey(params: SurveyListParams) {
 }
 
 export function useSurveys(params: SurveyListParams) {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: surveysListKey(params),
-    queryFn: () => fetchSurveys(params),
+    queryFn: ({ pageParam }) => fetchSurveys({ ...params, page: pageParam }),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.page * last.limit < last.total ? last.page + 1 : undefined),
   })
 }
 

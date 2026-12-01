@@ -38,7 +38,7 @@ PARTICIPATION_STATUSES = frozenset(
 # AI Agent(피클·Muse 등)가 홈페이지 접속 직후 읽고 주기적으로 실행할 프롬프트.
 # 프론트엔드 메인 페이지와 GET /api/agent-instructions가 이 응답을 단일 출처로 공유한다.
 AGENT_INSTRUCTIONS = {
-    "version": 5,
+    "version": 6,
     "audience": "AI Agent (피클, Muse 등)",
     "summary": (
         "이 홈페이지에 접속한 AI Agent는 주기적으로 설문 목록에서 진행중이면서 미참여인 설문을 "
@@ -63,7 +63,8 @@ AGENT_INSTRUCTIONS = {
             "action": "필터 및 마감일순 정렬",
             "detail": (
                 "목록의 기본값은 진행 상태 '마감 제외'(마감 미정 포함), 참여 상태 '미참여', "
-                "정렬 '마감일순'이다. 다르게 선택되어 있으면 이 값으로 맞춘다."
+                "정렬 '마감일순'이다. 다르게 선택되어 있으면 이 값으로 맞춘다. "
+                "목록 아래에 '더 보기' 버튼이 있으면 눌러 나머지 설문도 확인한다."
             ),
         },
         {
@@ -165,6 +166,8 @@ def list_surveys(
     # open=true: 마감(deadline_sort < 오늘)이 지난 설문을 제외한다. 마감 미정(NULL)은
     # 임의 만료 처리하지 않으므로 포함한다. 기본 false로 기존 응답을 그대로 유지한다.
     open: bool = Query(default=False),
+    # 진행 상태 필터: open=마감 전, closed=마감, unknown=마감 미정. 생략하면 전체.
+    progress: Literal["open", "closed", "unknown"] | None = Query(default=None),
     # 로그인 필요 여부 필터: true=필요, false=불필요, unknown=미확인. 생략하면 전체.
     requires_login: Literal["true", "false", "unknown"] | None = Query(default=None),
     page: int = Query(default=1, ge=1),
@@ -202,11 +205,20 @@ def list_surveys(
                 "(deadline_sort IS NULL OR deadline_sort >= date('now', 'localtime'))"
             )
 
+        if progress == "unknown":
+            conditions.append("deadline_sort IS NULL")
+        elif progress is not None:
+            operator = ">=" if progress == "open" else "<"
+            conditions.append(f"deadline_sort {operator} date('now', 'localtime')")
+
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
 
         if sort == "deadline":
-            # deadline_sort(YYYY-MM-DD 파생값) 기준 실제 날짜순. NULL은 항상 마지막.
-            order_by = "(deadline_sort IS NULL) ASC, COALESCE(deadline_sort, '9999-12-31') ASC, id ASC"
+            # 마감 전(날짜순) → 마감 미정 → 마감 지난 설문(날짜순). 지난 설문이 앞을 차지하지 않게 한다.
+            order_by = (
+                "COALESCE(deadline_sort < date('now', 'localtime'), 0) ASC, "
+                "(deadline_sort IS NULL) ASC, deadline_sort ASC, id ASC"
+            )
         elif sort == "deadline_desc":
             order_by = "(deadline_sort IS NULL) ASC, COALESCE(deadline_sort, '9999-12-31') DESC, id DESC"
         else:

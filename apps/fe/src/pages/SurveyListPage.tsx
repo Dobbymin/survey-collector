@@ -1,7 +1,6 @@
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useSurveys } from '../hooks/useSurveys'
 import { useUiStore } from '../stores/uiStore'
-import { getProgressStatus } from '../types/api'
 import { SurveyCard } from '../features/surveys/SurveyCard'
 import { SurveyFilters } from '../features/surveys/SurveyFilters'
 import { Empty, QueryError } from '../components/QueryState'
@@ -15,22 +14,22 @@ export function SurveyListPage() {
   const sort = useUiStore((state) => state.sort)
   const debouncedSearch = useDebouncedValue(search)
 
-  const { data, isPending, isError, error, refetch } = useSurveys({
+  const { data, isPending, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useSurveys({
     search: debouncedSearch,
     status: statusFilter,
     requires_login: loginFilter || undefined,
     sort,
-    // 서버에서 걸러야 limit 100 안에 마감 지난 설문이 섞이지 않는다.
+    // 진행 상태는 서버에서 걸러야 페이지와 전체 건수가 맞는다.
     open: progressFilter === 'ACTIVE' || undefined,
-    page: 1,
+    progress:
+      progressFilter && progressFilter !== 'ACTIVE'
+        ? (progressFilter.toLowerCase() as Lowercase<typeof progressFilter>)
+        : undefined,
     limit: 100,
   })
 
-  const filteredItems = data
-    ? progressFilter && progressFilter !== 'ACTIVE'
-      ? data.items.filter((item) => getProgressStatus(item.deadline_sort) === progressFilter)
-      : data.items
-    : []
+  const items = data?.pages.flatMap((page) => page.items) ?? []
+  const total = data?.pages[data.pages.length - 1]?.total ?? 0
 
   return (
     <section className="space-y-4">
@@ -47,13 +46,18 @@ export function SurveyListPage() {
               aria-live="polite"
               className="text-xs font-medium text-[var(--text-secondary)] tabular-nums"
             >
-              표시 중 {filteredItems.length} / 전체 {data.total}
+              표시 중 {items.length} / 전체 {total}
             </p>
           )
         )}
       </div>
 
       <SurveyFilters />
+
+      <p className="text-xs text-[var(--text-muted)]">
+        조건은 필요 여부가 확인된 것만 표시합니다. 표시가 없으면 아직 확인되지 않은 것이므로 설문에서
+        확인하세요.
+      </p>
 
       {isPending && <SurveyListSkeleton />}
       {isError && (
@@ -65,15 +69,26 @@ export function SurveyListPage() {
       )}
 
       {data &&
-        (filteredItems.length === 0 ? (
+        (items.length === 0 ? (
           <Empty message="조건에 맞는 설문이 없습니다." />
         ) : (
           <div className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
-            {filteredItems.map((survey) => (
+            {items.map((survey) => (
               <SurveyCard key={survey.id} survey={survey} />
             ))}
           </div>
         ))}
+
+      {hasNextPage && (
+        <button
+          type="button"
+          onClick={() => void fetchNextPage()}
+          disabled={isFetchingNextPage}
+          className="w-full cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+        >
+          {isFetchingNextPage ? '불러오는 중...' : '더 보기'}
+        </button>
+      )}
     </section>
   )
 }
