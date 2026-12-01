@@ -17,7 +17,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 5
+    assert body["version"] == 6
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
@@ -91,8 +91,8 @@ def test_list_filter_invalid_status(client):
 
 
 def test_list_sort_deadline_nulls_last(client):
-    make_survey(client, "https://x.com/s/1", "설문 A", deadline="2026-12-04")
-    make_survey(client, "https://x.com/s/2", "설문 B", deadline="2026-01-01")
+    make_survey(client, "https://x.com/s/1", "설문 A", deadline="2999-12-04")
+    make_survey(client, "https://x.com/s/2", "설문 B", deadline="2999-01-01")
     id3 = make_survey(client, "https://x.com/s/3", "설문 C")
     with sqlite3.connect(collect.DB_PATH) as conn:
         # deadline_sort는 deadline의 파생 컬럼이므로 함께 NULL로 만든다.
@@ -599,9 +599,9 @@ def test_migration_backfills_deadline_sort_idempotent(tmp_path):
 
 def seed_deadline_surveys(client):
     """정렬 검증용: 서로 다른 형식 + 해석 불가 마감일 4건."""
-    make_survey(client, "https://x.com/s/40", "ISO", deadline="2026-12-31")
-    make_survey(client, "https://x.com/s/41", "한글", deadline="2026년 12월 4일")
-    make_survey(client, "https://x.com/s/42", "슬래시", deadline="2026/11/20")
+    make_survey(client, "https://x.com/s/40", "ISO", deadline="2999-12-31")
+    make_survey(client, "https://x.com/s/41", "한글", deadline="2999년 12월 4일")
+    make_survey(client, "https://x.com/s/42", "슬래시", deadline="2999/11/20")
     make_survey(client, "https://x.com/s/43", "미정", deadline="마감일 미정")
 
 
@@ -609,7 +609,7 @@ def test_list_sort_deadline_mixed_formats_asc(client):
     seed_deadline_surveys(client)
     items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
     assert [item["deadline_sort"] for item in items] == [
-        "2026-11-20", "2026-12-04", "2026-12-31", None,
+        "2999-11-20", "2999-12-04", "2999-12-31", None,
     ]
     # API 응답에 deadline_sort 필드가 추가되었는지도 함께 확인
     assert "deadline_sort" in items[0]
@@ -619,14 +619,14 @@ def test_list_sort_deadline_desc_nulls_last(client):
     seed_deadline_surveys(client)
     items = client.get("/api/surveys", params={"sort": "deadline_desc"}).json()["items"]
     assert [item["deadline_sort"] for item in items] == [
-        "2026-12-31", "2026-12-04", "2026-11-20", None,
+        "2999-12-31", "2999-12-04", "2999-11-20", None,
     ]
 
 
 def test_list_sort_deadline_same_date_tiebreak_is_collection_order(client):
     # 다른 형식이지만 같은 날짜: 수집 순서(id 오름차순)로 안정적으로 정렬된다.
-    make_survey(client, "https://x.com/s/50", "먼저", deadline="2026-12-04")
-    make_survey(client, "https://x.com/s/51", "나중", deadline="2026.12.4")
+    make_survey(client, "https://x.com/s/50", "먼저", deadline="2999-12-04")
+    make_survey(client, "https://x.com/s/51", "나중", deadline="2999.12.4")
     items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
     assert [item["id"] for item in items] == [1, 2]
 
@@ -762,6 +762,33 @@ def test_open_filter_excludes_expired_but_keeps_unknown_deadline(client):
     assert open_items["total"] == 2
     titles = {item["title"] for item in open_items["items"]}
     assert titles == {"마감 미정 설문", "유효 설문"}
+
+
+def _make_progress_surveys(client):
+    for n, deadline in enumerate(("2000-01-02", None, "2999-01-01", "2000-01-01"), start=1):
+        sid = make_survey(client, f"https://x.com/p/{n}", f"p{n}")
+        with sqlite3.connect(main.DB_PATH) as conn:
+            conn.execute("UPDATE surveys SET deadline_sort = ? WHERE source_url = ?",
+                         (deadline, f"https://x.com/p/{n}"))
+
+
+def test_deadline_sort_puts_expired_after_open_and_unknown(client):
+    _make_progress_surveys(client)
+    items = client.get("/api/surveys", params={"sort": "deadline"}).json()["items"]
+    assert [i["title"] for i in items] == ["p3", "p2", "p4", "p1"]
+
+
+def test_progress_filter_applies_before_paging(client):
+    _make_progress_surveys(client)
+
+    def titles(progress):
+        body = client.get("/api/surveys", params={"progress": progress, "sort": "deadline", "limit": 1}).json()
+        return body["total"], [i["title"] for i in body["items"]]
+
+    assert titles("open") == (1, ["p3"])
+    assert titles("unknown") == (1, ["p2"])
+    assert titles("closed") == (2, ["p4"])
+    assert client.get("/api/surveys", params={"progress": "bad"}).status_code == 422
 
 
 def test_open_filter_with_invalid_combination_still_works(client):
