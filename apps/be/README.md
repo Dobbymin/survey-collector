@@ -38,6 +38,20 @@ uv add <pkg> / uv add --dev <pkg>
 
 `data/`(DB, 백업, `x_cache.json`, `x_raw/`, lock)는 git에서 제외된다.
 
+## 수집 순서와 성과 지표
+
+실행마다 키워드 검색(`collect_x.KEYWORDS`, 키워드당 `SEARCH_LIMIT`개)을 먼저 하고, 남은 시간에
+계정을 조회한다. 끝내지 못한 계정은 `data/x_state.json`에 기록해 다음 실행에서 그 계정부터 시작한다.
+
+성과는 **하루 신규 저장 설문 수**(수집 시점에 마감 전, 마감 미정 포함, 중복 제외)로 본다.
+수동 수집분도 포함된다. 삭제한 설문은 집계에서 빠진다.
+
+```bash
+sqlite3 data/surveys.db "SELECT date(collected_at) AS day, COUNT(*) FROM surveys
+  WHERE status != 'duplicate' AND (deadline_sort IS NULL OR deadline_sort >= date(collected_at))
+  GROUP BY day ORDER BY day DESC LIMIT 14;"
+```
+
 ## 운영 트러블슈팅
 
 수집 결과는 `journalctl -u survey-collector-x.service`의 마지막 JSON 한 줄(summary)로 확인한다.
