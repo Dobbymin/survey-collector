@@ -1,0 +1,29 @@
+# 적용 전: example.com을 실제 도메인으로 바꾸고(map의 정규식 포함) /etc/nginx/.htpasswd-survey를 만든다(README 참고).
+map "$request_method|$http_origin" $survey_cross_origin_write {
+    default 1;
+    "~^(GET|HEAD)\|" 0;
+    "~\|$" 0;
+    "~\|https://example\.com$" 0;
+}
+
+# Survey Collector — HTTP reverse proxy
+# 모든 요청(정적 포함)을 Uvicorn 127.0.0.1:8000으로 전달한다.
+# /root 아래 파일을 nginx가 직접 서빙하지 않는다 (파일 권한 변경 없음).
+server {
+    server_name example.com;
+
+    location / {
+        # 브라우저가 자동으로 보내는 Basic 인증을 악용한 교차 출처 쓰기 요청 차단
+        if ($survey_cross_origin_write) { return 403; }
+        auth_basic "Survey Collector";
+        auth_basic_user_file /etc/nginx/.htpasswd-survey;
+
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    listen 80;  # HTTPS는 certbot --nginx가 추가한다. Basic 인증은 HTTPS 적용 후에만 사용한다.
+}
