@@ -38,8 +38,8 @@ X에 올라오는 설문 모집 글은 여러 게시물에 흩어져 있고 마�
 ### 운영 개요
 
 단일 서버에서 systemd로 운영한다. API 서버는 `127.0.0.1:8000`에서 동작하고 수집기는 timer가
-실행한다(최대 5분의 무작위 지연). 앱에는 자체 인증이 없으므로 외부에 공개할 때는 nginx의
-HTTPS와 Basic 인증을 거치게 한다.
+실행한다(최대 5분의 무작위 지연). 외부에는 nginx의 HTTPS로
+공개한다. 앱과 nginx 모두 로그인 인증을 두지 않는다.
 
 수집기를 실행하려면 Hermes CLI, X 로그인 세션, 서버의 `/root/xactions-tooling`이 필요하다.
 `collect_x.py`와 `x_search.mjs`에는 서버 절대 경로가 지정되어 있어 다른 환경에서는 수정해야 한다.
@@ -96,16 +96,12 @@ systemd unit 원본은 `deploy/systemd/`에 있다. 변경 시 `/etc/systemd/sys
 
 런타임 데이터(SQLite DB, 백업, X 캐시/원본)는 `apps/be/data/`에 있으며 git에서 제외된다.
 
-### 접근 제한 (nginx Basic 인증)
+### nginx 설정
 
-설정 예시는 `deploy/nginx/survey-collector.conf.example`에 있다. 사이트 전체에 인증을 걸고,
-다른 출처에서 보낸 쓰기 요청은 403으로 막는다. 비밀번호 파일은 저장소에 넣지 않는다.
+설정 예시는 `deploy/nginx/survey-collector.conf.example`에 있다. 로그인 인증이 없으므로 주소를 아는
+누구나 설문 조회·삭제, 참여 상태 변경, 수집 실행, 지시문 생성을 할 수 있다. 브라우저가 다른 출처에서
+보낸 쓰기 요청은 403으로 막지만, `Origin` 헤더 없이 직접 보내는 요청은 막지 않는다.
 
 ```bash
-printf 'survey:%s\n' "$(openssl passwd -apr1)" > /etc/nginx/.htpasswd-survey   # 비밀번호 입력
-chown root:nginx /etc/nginx/.htpasswd-survey && chmod 640 /etc/nginx/.htpasswd-survey
 nginx -t && systemctl reload nginx
 ```
-
-브라우저 자동화 에이전트를 포함해 외부에서 접속하는 모든 클라이언트에 인증 정보가 필요하다.
-서버 안에서 `127.0.0.1:8000`으로 접속할 때는 필요 없다.
