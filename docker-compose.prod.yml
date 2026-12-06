@@ -1,0 +1,32 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/be/Dockerfile
+    image: survey-collector-backend:latest
+    restart: unless-stopped
+    environment:
+      SURVEY_DATA_DIR: /app/data
+      HOME: /root
+      TZ: Asia/Seoul
+    volumes:
+      - ${SURVEY_DATA_HOST_DIR:-./apps/be/data}:/app/data
+      - ${HERMES_HOME_HOST_DIR:-/root/.hermes}:/root/.hermes
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/api/health\", timeout=5)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/fe/Dockerfile
+    image: survey-collector-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-8000}:80"

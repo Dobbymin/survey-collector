@@ -1,0 +1,15 @@
+.git
+.github
+.nx
+node_modules
+apps/fe/node_modules
+apps/fe/dist
+apps/be/.venv
+apps/be/data
+apps/be/__pycache__
+apps/be/**/__pycache__
+.pytest_cache
+*.db
+*.db.*
+*.pyc
+analysis_result.json
