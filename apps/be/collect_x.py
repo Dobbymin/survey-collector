@@ -19,7 +19,7 @@ import settings
 from survey_meta import survey_url_key
 
 BASE_DIR = Path(__file__).resolve().parent
-NODE_BIN = "/root/.hermes/tools/node-26.12.1-linux-x64/bin/node"
+NODE_BIN = os.environ.get("NODE_BIN") or "/root/.hermes/tools/node-26.12.1-linux-x64/bin/node"
 X_SEARCH_SCRIPT = BASE_DIR / "scripts" / "x_search.mjs"
 
 DATA_DIR = settings.DATA_DIR

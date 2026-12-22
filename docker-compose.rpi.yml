@@ -1,0 +1,40 @@
+# Raspberry Pi(arm64) override. 서버의 .env:
+#   COMPOSE_FILE=docker-compose.prod.yml:docker-compose.rpi.yml
+#   HTTP_PORT=, PUID=, PGID=, NODE_BIN=<~/.hermes/tools 아래 arm64 node>
+# 수집 1회: docker compose run --rm -T collector
+#
+# Hermes 코드·런타임은 호스트 것을 읽기 전용으로 쓰고, 설정·키는 이 서비스 전용 홈에 둔다.
+# shortcut: 전용 홈의 installs/는 호스트 복사본이다. 호스트 Hermes를 업데이트하면 다시 복사해야 한다.
+x-rpi: &rpi
+  user: "${PUID:-1000}:${PGID:-1000}"
+  environment: &env
+    SURVEY_DATA_DIR: /app/data
+    TZ: Asia/Seoul
+    HOME: ${HOME}
+    PATH: /app/.venv/bin:${HOME}/.hermes/hermes-agent/.hermes/bin:/usr/local/bin:/usr/bin:/bin
+  volumes: !override
+    - ${SURVEY_DATA_HOST_DIR:-./apps/be/data}:/app/data
+    - ${HOME}/survey-collector-runtime/hermes-home:${HOME}/.hermes
+    - ${HOME}/.hermes/hermes-agent:${HOME}/.hermes/hermes-agent:ro
+    - ${HOME}/.hermes/tools:${HOME}/.hermes/tools:ro
+
+services:
+  backend:
+    <<: *rpi
+
+  collector:
+    <<: *rpi
+    image: survey-collector-backend:latest
+    profiles: [collector]
+    command: ["timeout", "900", "python", "collect_x.py"]
+    environment:
+      <<: *env
+      NODE_BIN: ${NODE_BIN:?}
+      XACTIONS_DIR: /opt/xactions-tooling
+    volumes: !override
+      - ${SURVEY_DATA_HOST_DIR:-./apps/be/data}:/app/data
+      - ${HOME}/survey-collector-runtime/hermes-home:${HOME}/.hermes
+      - ${HOME}/.hermes/hermes-agent:${HOME}/.hermes/hermes-agent:ro
+      - ${HOME}/.hermes/tools:${HOME}/.hermes/tools:ro
+      - ${HOME}/survey-collector-runtime/xactions-tooling:/opt/xactions-tooling:ro
+      - ${HOME}/survey-collector-runtime/xactions-session:${HOME}/.xactions

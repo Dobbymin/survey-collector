@@ -88,3 +88,7 @@ Hermes 설정을 그대로 쓴다. `call_llm`은 Hermes 내부 API이므로 `her
 - **SNS/유튜브**: `sns_platforms` 배열(`x`, `instagram`, `youtube`, `facebook`, `tiktok`, `threads`, `naver_blog`, `kakao`, `other`).
 
 스키마 변경 후에는 `uv run python migrate_db.py --resolve-short-urls`를 실행한다 (비파괴·멱등, 단축 URL 해제는 네트워크 사용).
+
+## Raspberry Pi 배포
+
+`docker-compose.rpi.yml` 상단 주석을 따른다. 수집은 systemd timer 대신 사용자 crontab이 `docker compose run --rm -T collector`를 00·06·12·18시에 실행한다.
