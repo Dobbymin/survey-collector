@@ -6,9 +6,11 @@
 
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { Scraper, SearchMode } from '/root/xactions-tooling/node_modules/xactions/src/client/index.js';
-import { fetchWithDispatcher, withHttp2 } from '/root/xactions-tooling/node_modules/xactions/src/utils/http2.js';
-import { loadSavedSession, sessionDir } from '/root/xactions-tooling/node_modules/xactions/src/utils/savedSession.js';
+
+const XACTIONS_SRC = `${process.env.XACTIONS_DIR || '/root/xactions-tooling'}/node_modules/xactions/src`;
+const { Scraper, SearchMode } = await import(`${XACTIONS_SRC}/client/index.js`);
+const { fetchWithDispatcher, withHttp2 } = await import(`${XACTIONS_SRC}/utils/http2.js`);
+const { loadSavedSession, sessionDir } = await import(`${XACTIONS_SRC}/utils/savedSession.js`);
 
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;

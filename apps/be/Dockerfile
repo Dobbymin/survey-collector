@@ -12,6 +12,7 @@ RUN uv sync --frozen --no-dev
 
 COPY apps/be/*.py ./
 COPY apps/be/static ./static
+COPY apps/be/scripts ./scripts
 
 ENV PATH="/app/.venv/bin:/root/.hermes/hermes-agent/.hermes/bin:/usr/local/bin:/usr/bin:/bin"
 ENV HOME="/root"
