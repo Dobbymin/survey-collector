@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 export function CopyLinkButton({ url, label, className }: { url: string; label: string; className: string }) {
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -13,6 +14,7 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
   }, [])
 
   const handleCopy = async () => {
+    setFailed(false)
     try {
       if (navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(url)
@@ -33,8 +35,10 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
         const ok = document.execCommand('copy')
         textarea.remove()
         setCopied(ok)
+        setFailed(!ok)
       } catch {
         setCopied(false)
+        setFailed(true)
         return
       }
     }
@@ -45,8 +49,10 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
   }
 
   return (
-    <button type="button" onClick={() => void handleCopy()} aria-label={label} className={className}>
-      {copied ? '복사됨' : '링크 복사'}
-    </button>
+    <>
+      <button type="button" onClick={() => void handleCopy()} aria-label={label} className={className}>{copied ? '복사됨' : '링크 복사'}</button>
+      {failed && <p role="alert" className="basis-full break-all text-xs text-red-700">복사하지 못했어요. 직접 복사: {url}</p>}
+      {copied && <span role="status" className="sr-only">링크를 복사했어요.</span>}
+    </>
   )
 }
