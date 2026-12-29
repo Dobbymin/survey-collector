@@ -185,9 +185,9 @@ def md(value):
     return re.sub(r"([\\`*_{}\[\]#|])", r"\\\1", escape(text, quote=False)).replace(r"\](", r"\]&#40;")
 
 
-def link(url, label):
+def plain_link(url, label):
     valid = safe_url(url)
-    return f"[{label}](<{quote(valid, safe=':/?&=%#@!+$,;~[]-_.')}>)" if valid else f"{label} 링크 미확인"
+    return f"{label}: {quote(valid, safe=':/?&=%#@!+$,;~[]-_.')}" if valid else f"{label}: 링크 미확인"
 
 
 GROUPS = (
@@ -257,7 +257,7 @@ def event_catalog(rows, now, origin=PUBLIC_ORIGIN):
             "sns_platforms": platforms,
             "personal_data_required": row["personal_data_required"],
             "automation_prohibited": True if "자동 응모 금지" in (row["description"] or "") else None,
-            "detail_url": f"{origin}/#/surveys/{rid}",
+            "detail_url": f"{origin}/surveys/{rid}",
             "survey_url": safe_url(row["survey_url"]),
             "source_url": safe_url(row["source_url"]),
         })
@@ -327,6 +327,6 @@ def render_document(rows, now, origin=PUBLIC_ORIGIN):
                 lines.append("- 추가 조건: " + ", ".join(extra))
             if unknown:
                 lines.append("- 미확인: " + ", ".join(unknown))
-            lines.append(f"- [상세]({row['detail_url']}) / {link(row['survey_url'], '설문')} / {link(row['source_url'], '모집 글')}")
+            lines.append(f"- {plain_link(row['detail_url'], '상세')} / {plain_link(row['survey_url'], '설문')} / {plain_link(row['source_url'], '모집 글')}")
     lines += ["", "---", f"같은 목록의 JSON: {origin}/event.json"]
     return "\n".join(lines) + "\n"

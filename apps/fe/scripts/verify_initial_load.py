@@ -9,9 +9,10 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import parse_qs, urlparse
 from playwright.async_api import async_playwright
+from spa_test_server import SPAHandler
 
 dist = Path(sys.argv[1]).resolve()
-server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=dist))
+server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SPAHandler, directory=dist))
 Thread(target=server.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{server.server_port}"
 day = (date.today() + timedelta(days=2)).isoformat()
@@ -67,7 +68,7 @@ async def exercise(browser, mode):
         await page.wait_for_function("window.__surveyInitialRequest?.ready?.parsed === true")
         release_modules.set()
     else:
-        route = {"history": "#/history", "detail": "#/surveys/1", "admin": "#/admin"}.get(mode, "")
+        route = {"history": "history", "detail": "surveys/1", "admin": "admin"}.get(mode, "")
         await page.goto(base + "/" + route, wait_until="domcontentloaded")
     if mode in ("early","400","500","malformed"):
         cards=page.locator("[data-survey-id]")

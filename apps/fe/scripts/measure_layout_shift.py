@@ -1,13 +1,14 @@
 import asyncio,json,statistics,sys,os
 from pathlib import Path
-from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer
 from functools import partial
 from threading import Thread
 from datetime import date,timedelta
 from urllib.parse import urlparse,parse_qs
 from playwright.async_api import async_playwright
+from spa_test_server import SPAHandler
 root=Path(sys.argv[1]).resolve(); phase=sys.argv[2]; repeat=int(sys.argv[3]); output=Path(sys.argv[4]).resolve(); output.mkdir(parents=True,exist_ok=True)
-server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(root)))
+server=ThreadingHTTPServer(('127.0.0.1',0),partial(SPAHandler,directory=str(root)))
 Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}'
 today=date.today();end=(today+timedelta(days=2)).isoformat()
@@ -47,7 +48,7 @@ async def run(browser,width,case,index):
   except Exception: pass
  await page.route('**/api/**',route)
  path='history' if case=='history' else ('admin' if case=='admin' else ('surveys/1' if case=='detail' else ''))
- await page.goto(base+'/#/'+path)
+ await page.goto(base+'/'+path)
  if case=='admin':
   await page.get_by_label('아이디').fill('fixture');await page.get_by_label('비밀번호').fill('fixture');await page.get_by_role('button',name='로그인').click()
   await page.get_by_role('button',name=names[0],exact=False).wait_for()

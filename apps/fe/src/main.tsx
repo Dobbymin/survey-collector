@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { HashRouter } from 'react-router-dom'
+import { BrowserRouter } from 'react-router-dom'
 import { queryClient } from './lib/queryClient'
 import { INITIAL_SURVEY_PARAMS, takeInitialSurveyPage } from './api/surveys'
 import { surveysListKey } from './hooks/useSurveys'
@@ -12,7 +12,7 @@ const rootElement = document.getElementById('root')
 if (!rootElement) throw new Error('root element not found')
 
 // If the early response is already decoded, avoid a second React render of the loading list.
-if (['', '#', '#/', '#/surveys', '#/surveys/', '#/dashboard'].includes(location.hash)) {
+if (['/', '/surveys', '/surveys/', '/dashboard', '/dashboard/'].includes(location.pathname)) {
   const initial = takeInitialSurveyPage()
   if (initial) {
     queryClient.setQueryData(surveysListKey(INITIAL_SURVEY_PARAMS), {
@@ -24,9 +24,9 @@ if (['', '#', '#/', '#/surveys', '#/surveys/', '#/dashboard'].includes(location.
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <HashRouter>
+      <BrowserRouter>
         <App />
-      </HashRouter>
+      </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,
 )

@@ -53,7 +53,12 @@ def survey_out(row) -> dict:
     return data
 
 
-@app.get("/")
+@app.get("/", response_class=FileResponse)
+@app.get("/surveys", response_class=FileResponse, include_in_schema=False)
+@app.get("/surveys/{survey_id}", response_class=FileResponse, include_in_schema=False)
+@app.get("/history", response_class=FileResponse, include_in_schema=False)
+@app.get("/admin", response_class=FileResponse, include_in_schema=False)
+@app.get("/dashboard", response_class=FileResponse, include_in_schema=False)
 def homepage():
     index = DIST_DIR / "index.html"
     if index.is_file():
