@@ -8,10 +8,10 @@
 
   --text-primary: #0a0a0a;
   --text-secondary: #52525b;
-  --text-muted: #71717a;
+  --text-muted: #66666e;
 
   --border-subtle: #e4e4e7;
-  --border-strong: #d4d4d8;
+  --border-strong: #89898f;
 
   --action-primary-bg: #b94700;
   --action-primary-hover: #973800;
@@ -58,4 +58,13 @@
 
 @layer base {
   :where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #a23d00; outline-offset: 2px; }
+}
+
+@layer base {
+  button:not(:disabled), a[href], select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  button:enabled:active { filter: brightness(.94); }
+  button:enabled:hover { text-decoration-thickness: 1px; }
+  input, textarea, select { scroll-margin-block: 6rem; }
+  h1, h2, p, dd, pre { overflow-wrap: anywhere; }
 }

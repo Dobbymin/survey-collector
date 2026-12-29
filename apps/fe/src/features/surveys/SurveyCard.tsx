@@ -55,12 +55,12 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
       data-has-reward={String(survey.has_reward)}
       data-requires-login={survey.requires_login === null ? 'unknown' : String(survey.requires_login)}
       data-sns-platforms={(survey.sns_platforms ?? []).join(',')}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 py-2.5 last:border-b-0 hover:bg-[var(--surface-hover)]/60 lg:grid-cols-[minmax(0,1fr)_6.5rem_auto]"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b border-[var(--border-subtle)] bg-[var(--surface-primary)] px-4 py-2.5 last:border-b-0 hover:bg-[var(--surface-hover)]/60 sm:grid-cols-[minmax(0,1fr)_6.5rem_auto]"
     >
       <div className="min-w-0">
         <p
           title={reward}
-          className={`line-clamp-2 break-words text-[15px] font-semibold lg:line-clamp-1 ${
+          className={`line-clamp-2 break-words text-[15px] font-semibold sm:line-clamp-1 ${
             survey.has_reward === 1 ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
           }`}
         >
@@ -98,11 +98,11 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
         )}
       </p>
 
-      <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 lg:col-span-1">
+      <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 sm:col-span-1">
         <SafeLink
           url={survey.survey_url}
           aria-label={`설문 열기: ${title}`}
-          className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-md bg-[var(--action-primary-bg)] px-3 py-1.5 text-xs font-medium text-[var(--action-primary-text)] hover:bg-[var(--action-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-1"
+          className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-md min-h-10 border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-1"
         >
           설문 열기
         </SafeLink>
@@ -115,7 +115,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
           }
           disabled={updateMutation.isPending}
           aria-label={isCompleted ? `미참여로 변경: ${title}` : `참여 완료로 표시: ${title}`}
-          className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-md border border-[var(--border-strong)] bg-white px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-md min-h-10 border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
         >
           {isCompleted ? '미참여로' : '완료 처리'}
         </button>

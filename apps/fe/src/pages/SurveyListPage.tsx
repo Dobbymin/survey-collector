@@ -37,9 +37,9 @@ export function SurveyListPage() {
   const total = data?.pages[data.pages.length - 1]?.total ?? 0
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+        <h1 className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
           설문 목록
         </h1>
         {isPending ? (
@@ -51,7 +51,7 @@ export function SurveyListPage() {
               aria-live="polite"
               className="text-xs font-medium text-[var(--text-secondary)] tabular-nums"
             >
-              표시 중 {items.length}건 · 서버 조건 {total}건
+              표시 {items.length}건 / 조회 {total}건
             </p>
           )
         )}
@@ -59,16 +59,13 @@ export function SurveyListPage() {
 
       <div role="group" aria-label="빠른 필터" className="flex flex-wrap gap-2">
         {([['recommended','기본 추천'],['soon','오늘 또는 내일 마감'],['all','전체 설문']] as const).map(([value,label]) => (
-          <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)} className={`rounded-lg px-3 py-2 text-sm border border-[var(--border-strong)] ${scope === value ? 'bg-[var(--action-primary-bg)] text-white' : 'bg-white'}`}>{label}</button>
+          <button key={value} type="button" aria-pressed={scope === value} onClick={() => setScope(value)} className={`min-h-11 rounded-lg px-3 py-2 text-sm font-medium border border-[var(--border-strong)] ${scope === value ? 'bg-[var(--action-primary-bg)] text-white' : 'bg-white hover:bg-[var(--surface-hover)]'}`}>{label}</button>
         ))}
       </div>
       {scope !== 'all' && <AgentInstructions key={scope} soon={scope === 'soon'} />}
       <SurveyFilters showConditions={scope === 'all'} />
 
-      <p className="text-xs text-[var(--text-muted)]">
-        조건은 필요 여부가 확인된 것만 표시합니다. 표시가 없으면 아직 확인되지 않은 것이므로 설문에서
-        확인하세요.
-      </p>
+      {scope === 'all' && <p className="text-xs text-[var(--text-muted)]">조건이 표시되지 않으면 실제 설문에서 확인해 주세요.</p>}
 
       {isPending && <SurveyListSkeleton />}
       {isError && (
@@ -81,7 +78,7 @@ export function SurveyListPage() {
 
       {data &&
         (items.length === 0 ? (
-          <Empty message="조건에 맞는 설문이 없습니다." />
+          <Empty message={hasNextPage ? "불러온 목록에는 일치하는 설문이 없어요. 더 보기로 다음 목록을 확인하세요." : "조건에 맞는 설문이 없어요."} />
         ) : (
           <div className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)]">
             {items.map((survey) => (
