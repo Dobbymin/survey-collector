@@ -1,6 +1,6 @@
 import { segment, secondaryAction } from '../components/design'
 import { useState } from 'react'
-import { AgentInstructions } from '../features/dashboard/AgentInstructions'
+import { AgentInstructions } from '../features/surveys/AgentInstructions'
 import { useParticipationStore } from '../stores/participationStore'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useSurveys } from '../hooks/useSurveys'

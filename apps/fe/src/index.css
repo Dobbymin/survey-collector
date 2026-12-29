@@ -60,12 +60,16 @@
   input, textarea, select { scroll-margin-block: 6rem; }
   h1, h2, p, dd, pre { overflow-wrap: anywhere; }
 }
-.survey-header { min-height: 64px; }
-.survey-brand { font-size: var(--seed-font-size-t7); line-height: var(--seed-line-height-t7); font-weight: var(--seed-font-weight-bold); }
-.survey-navigation { gap: var(--seed-dimension-x1); }
-.survey-nav-link { display: flex; align-items: center; min-height: 52px; padding: 0 var(--seed-dimension-x3); font-size: var(--seed-font-size-t5); font-weight: var(--seed-font-weight-medium); color: var(--text-muted); border-bottom: 2px solid transparent; }
-.survey-nav-link.is-current { color: var(--text-primary); font-weight: var(--seed-font-weight-bold); border-color: var(--seed-color-bg-brand-solid); }
-.survey-nav-link:hover { background: var(--surface-hover); }
+/* Header: a compact public navigation, separate operator action. */
+.survey-header { display:grid; grid-template-columns:max-content minmax(0,1fr) max-content; grid-template-areas:"brand nav admin"; align-items:center; column-gap:var(--seed-dimension-x6); min-height:64px; }
+.survey-brand { grid-area:brand; display:flex; align-items:center; min-height:44px; font-size:var(--seed-font-size-t7); line-height:var(--seed-line-height-t7); font-weight:var(--seed-font-weight-bold); text-decoration:none; }
+.survey-navigation { grid-area:nav; display:flex; align-items:stretch; justify-content:flex-start; gap:var(--seed-dimension-x4); }
+.survey-nav-link { display:flex; align-items:center; justify-content:center; min-height:64px; padding:0 var(--seed-dimension-x1); font-size:var(--seed-font-size-t5); font-weight:var(--seed-font-weight-medium); color:var(--text-muted); border-block-end:2px solid transparent; white-space:nowrap; text-decoration:none; }
+.survey-nav-link.is-current { color:var(--text-primary); font-weight:var(--seed-font-weight-bold); border-color:var(--seed-color-bg-brand-solid); }
+.survey-nav-link:hover { color:var(--text-primary); }
+.survey-nav-link:focus-visible, .survey-brand:focus-visible { outline-offset:-3px; border-radius:var(--seed-radius-r1); }
+.survey-admin-link { grid-area:admin; justify-self:end; white-space:nowrap; }
+.survey-admin-link.survey-outline-action.is-current { background:var(--seed-color-bg-layer-fill); color:var(--text-primary); }
 .survey-main { padding-block: var(--seed-dimension-x8) var(--seed-dimension-x14); }
 .survey-page-title { font-size: var(--seed-font-size-t11); line-height: var(--seed-line-height-t11); font-weight: var(--seed-font-weight-bold); }
 .survey-section-title { font-size: var(--seed-font-size-t6); line-height: var(--seed-line-height-t6); font-weight: var(--seed-font-weight-bold); }
@@ -118,9 +122,10 @@
 /* Preserve explicit native focus treatment, also on official recipe controls. */
 .seed-action-button:focus-visible { outline: 2px solid var(--seed-color-palette-blue-900); outline-offset:2px; }
 @media(max-width: 639px) {
-  .survey-header { padding-top:var(--seed-dimension-x3); gap:0; }
-  .survey-navigation { width:100%; justify-content:space-between; gap:0; }
+  .survey-header { grid-template-columns:minmax(0,1fr) max-content; grid-template-areas:"brand admin" "nav nav"; column-gap:var(--seed-dimension-x2); row-gap:var(--seed-dimension-x1); padding-top:var(--seed-dimension-x2); }
+  .survey-navigation { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--seed-dimension-x2); }
   .survey-nav-link { min-height:44px; padding-inline:var(--seed-dimension-x1_5); font-size:var(--seed-font-size-t4); }
+  .survey-brand { font-size:var(--seed-font-size-t6); }
   .survey-main { padding-top:var(--seed-dimension-x6); }
   .survey-page-title { font-size:var(--seed-font-size-t9); line-height:var(--seed-line-height-t9); }
   .survey-agent-panel { padding:var(--seed-dimension-x3); }
@@ -141,5 +146,6 @@
   .survey-destructive-action.seed-action-button:not(:disabled) { background:var(--seed-color-palette-red-800); }
   .survey-segment:not(:disabled):not([aria-pressed="true"]), .survey-nav-link, .survey-input::placeholder { color:var(--seed-color-fg-neutral-muted); }
   .survey-input, .survey-outline-action.seed-action-button, .survey-segment-group { border:1px solid var(--seed-color-palette-gray-700); }
+  .survey-nav-link.is-current { color:var(--text-primary); }
   .survey-document-link { color:var(--seed-color-palette-carrot-900); }
 }

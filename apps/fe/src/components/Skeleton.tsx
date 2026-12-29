@@ -45,29 +45,6 @@ export function SurveyListSkeleton({
   )
 }
 
-export function StatCardsSkeleton({ message = '통계를 불러오는 중...' }: { message?: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5"
-    >
-      <span className="sr-only">{message}</span>
-      {Array.from({ length: 5 }).map((_, idx) => (
-        <div
-          key={idx}
-          aria-hidden="true"
-          className="survey-surface p-4"
-        >
-          <SkeletonBlock className="h-4 w-16" />
-          <SkeletonBlock className="mt-2 h-8 w-14" />
-        </div>
-      ))}
-    </div>
-  )
-}
-
 export function AgentInstructionsSkeleton({
   message = '지침을 불러오는 중...',
 }: {
