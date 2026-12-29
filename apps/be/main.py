@@ -2,9 +2,9 @@ import sqlite3
 import subprocess
 from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from datetime import datetime
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -21,7 +21,7 @@ from settings import DB_PATH, STATIC_DIR
 from survey_meta import load_platforms
 from settings import FE_DIST_DIR as DIST_DIR
 from admin_auth import require_admin
-from public_catalog import AGENT_INSTRUCTIONS, KST, public_rows, qualifies, render_document
+from public_catalog import AGENT_INSTRUCTIONS, KST, public_rows, qualifies, render_document, event_catalog, document_origin
 
 app = FastAPI(
     title="Survey Collector API",
@@ -72,11 +72,19 @@ def agent_instructions():
 
 
 @app.get("/agent.md")
-def agent_document():
+def agent_document(request: Request):
     now = datetime.now(KST)
     with get_db() as conn:
         rows = public_rows(conn, now)
-    return Response(render_document(rows, now), media_type="text/markdown", headers={"Cache-Control": "no-store"})
+    return Response(render_document(rows, now, document_origin(str(request.base_url))), media_type="text/markdown", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/event.json")
+def event_json(request: Request):
+    now = datetime.now(KST)
+    with get_db() as conn:
+        rows = public_rows(conn, now)
+    return JSONResponse(event_catalog(rows, now, document_origin(str(request.base_url))), headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/surveys")

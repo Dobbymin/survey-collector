@@ -12,7 +12,7 @@ def test_public_projection_and_admin_auth(client, monkeypatch):
     with sqlite3.connect(collect.DB_PATH) as conn:
         conn.execute("UPDATE surveys SET source_text='PRIVATE_SOURCE', participation_notes='PRIVATE_NOTE', pickle_instruction='PRIVATE_INSTRUCTION', participation_status='COMPLETED' WHERE id=?", (sid,))
     public = TestClient(main.app)
-    for path in ("/api/surveys", f"/api/surveys/{sid}", "/api/stats", "/agent.md"):
+    for path in ("/api/surveys", f"/api/surveys/{sid}", "/api/stats", "/agent.md", "/event.json"):
         res = public.get(path)
         assert res.status_code == 200
         assert "PRIVATE_" not in res.text
@@ -55,6 +55,9 @@ def test_document_complete_and_filters(client):
     assert "PRIVATE_" not in res.text and "(javascript:" not in res.text
     assert "/#/surveys/110)" not in res.text and "/#/surveys/106)" not in res.text
     assert "/#/surveys/107)" in res.text
+    events = client.get("/event.json").json()
+    assert events["total"] == 108 and len(events["items"]) == 108
+    assert 110 not in [item["id"] for item in events["items"]] and 106 not in [item["id"] for item in events["items"]]
 
 
 def test_kst_boundaries_and_unknown():
@@ -106,3 +109,72 @@ def test_shared_deadline_projection_at_explicit_time(client):
         assert recommended(before[0]) and after[0]["progress"] == "CLOSED"
         assert "전체 1건" in render_document(before, datetime(2026,12,29,18,59,59,tzinfo=KST))
         assert "전체 0건" in render_document(after, datetime(2026,12,29,19,0,1,tzinfo=KST))
+
+def test_event_catalog_deadlines_and_same_order(client, monkeypatch):
+    import re
+    from datetime import datetime
+    from public_catalog import event_catalog, render_document, KST, GROUPS, document_origin
+
+    now = datetime(2026, 12, 29, 10, 30, tzinfo=KST)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+
+    monkeypatch.setattr(main, "datetime", FixedDatetime)
+    fixtures = [
+        ("날짜만", "2026-12-29", "2026-12-29", 0, 0, "상품권 5,000원 (추첨)"),
+        ("시각 있음", "2026년 12월 31일 오후 6시", "2026-12-31", 0, 0, None),
+        ("자정", "2026-12-29 24:00", "2026-12-29", 0, 0, None),
+        ("로그인", "2026-12-30", "2026-12-30", 1, 0, None),
+        ("조건 미확인", "2026-12-30", "2026-12-30", None, 0, None),
+        ("마감 미정", "추후 공지", None, 0, 0, None),
+        ("마감", "2026-12-29 10:00", "2026-12-29", 0, 0, None),
+        ("중복", "2026-12-30", "2026-12-30", 0, 0, None),
+    ]
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        for i, (title, raw, day, login, sns, reward) in enumerate(fixtures, 1):
+            conn.execute(
+                "INSERT INTO surveys (source_url,source_text,title,deadline,deadline_sort,requires_login,requires_sns_post,reward,has_reward,survey_url) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (f"https://example.test/source/{i}", "PRIVATE_SOURCE", title, raw, day, login, sns, reward, int(bool(reward)), "javascript:alert(1)" if i == 6 else "https://example.test/form"),
+            )
+        conn.execute("UPDATE surveys SET status='duplicate' WHERE id=8")
+        conn.execute("UPDATE surveys SET participation_notes='PRIVATE_NOTE',pickle_instruction='PRIVATE_INSTRUCTION' WHERE id=1")
+        conn.row_factory = sqlite3.Row
+        rows = public_rows(conn, now)
+    catalog = event_catalog(rows, now, "http://testserver")
+    markdown = render_document(rows, now, "http://testserver")
+    api = client.get("/event.json")
+    doc = client.get("/agent.md")
+    assert api.status_code == 200 and api.headers["content-type"] == "application/json"
+    assert api.headers["cache-control"] == doc.headers["cache-control"] == "no-store"
+    assert api.json() == catalog and doc.text == markdown
+    assert catalog["as_of"] == "2026-12-29T10:30+09:00"
+    assert catalog["total"] == 6
+    assert catalog["counts"] == {"recommended": 3, "requires_activity": 1, "conditions_unknown": 1, "deadline_unknown": 1}
+    ids = [row["id"] for row in catalog["items"]]
+    assert ids == [1, 3, 2, 4, 5, 6]
+    assert [int(i) for i in re.findall(r"\[상세\]\([^)]*/#/surveys/(\d+)\)", markdown)] == ids
+    assert len(re.findall(r"^### \d+\.", markdown, re.M)) == len(ids)
+    assert "2026-12-29 (오늘 마감)" in markdown
+    assert "2026-12-29 24:00 (오늘 마감)" in markdown
+    assert "2026-12-31 18:00 (D-2)" in markdown
+    assert "상품권 5,000원 (추첨)" in markdown
+    by_id = {item["id"]: item for item in catalog["items"]}
+    assert by_id[1]["deadline_time"] is None and by_id[3]["deadline_time"] == "24:00"
+    assert by_id[2]["deadline_time"] == "18:00"
+    assert by_id[5]["requires_login"] is None
+    assert by_id[6]["deadline_date"] is None and by_id[6]["deadline_time"] is None
+    assert by_id[6]["survey_url"] is None
+    assert "PRIVATE_" not in api.text + markdown and "participation_status" not in api.text
+    assert "같은 목록의 JSON: http://testserver/event.json" in markdown
+    assert catalog["document_url"] == "http://testserver/agent.md"
+    for key, title, _ in GROUPS:
+        assert f"## {title} ({catalog['counts'][key]}건)" in markdown
+    assert document_origin("http://info.dobbymin.cloud/") == "https://info.dobbymin.cloud"
+    assert document_origin("http://localhost:5173/") == "http://localhost:5173"
+    assert document_origin("http://localhost:5173/") + "/event.json" == "http://localhost:5173/event.json"
+    live_host = TestClient(main.app, base_url="http://info.dobbymin.cloud")
+    assert "같은 목록의 JSON: https://info.dobbymin.cloud/event.json" in live_host.get("/agent.md").text
+    assert live_host.get("/event.json").json()["document_url"] == "https://info.dobbymin.cloud/agent.md"
