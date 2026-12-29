@@ -95,6 +95,8 @@ def test_ddalkak_and_x_share_duplicate_keys(isolated_env, monkeypatch):
     ("12/31", "2026-12-31", "12/31"),
     ("12/31 오후 6시까지", "2026-12-31 19:00", "12/31 오후 6시까지"),
     ("12/31 24:00", "2026-12-31 18:00", "12/31 24:00"),
+    ("2026-12-31T18:00:00", "2026-12-31 19:00", "2026-12-31T18:00:00"),
+    ("12/31 18:00 KST", "2026-12-31 19:00", "12/31 18:00 KST"),
     ("12/30", "2026-12-31 18:00", "12/30"),
     ("마감일 미정", "2026-12-31", "2026-12-31"),
 ])
@@ -117,6 +119,31 @@ def test_ddalkak_fills_only_missing_x_deadline(isolated_env, raw, incoming, expe
         assert conn.execute(
             "SELECT deadline,source_text,participation_status FROM surveys"
         ).fetchall() == [(expected, "원문", "COMPLETED")]
+
+
+def test_ddalkak_uses_later_time_and_post_date_in_dry_run(isolated_env, monkeypatch):
+    db_path, _ = isolated_env
+    url = "https://form.naver.com/response/abcdef"
+    collect.save_survey(
+        "https://x.com/t/status/1", "본문", {"survey_url": url, "deadline": "오늘"},
+        source_posted_at="2999-12-30T01:00:00Z",
+    )
+    events = [
+        {"entryType": "survey", "page": f"https://ddalkak.work/events/{index}",
+         "endsAt": "2999-12-31", "endsAtTime": clock}
+        for index, clock in enumerate((None, "18:00"))
+    ]
+    monkeypatch.setattr(collect_ddalkak, "fetch", lambda _: json.dumps({"events": events}))
+    monkeypatch.setattr(collect_ddalkak, "participation_url", lambda _: url)
+    keys = collect_x.load_existing_survey_urls(db_path)
+    args = (db_path, keys, lambda: 60)
+    assert collect_ddalkak.collect_surveys(*args, dry_run=True)["deadline_updates"] == 0
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE surveys SET deadline='2999-12-31', deadline_sort='2999-12-31'")
+    for dry_run in (True, False):
+        assert collect_ddalkak.collect_surveys(*args, dry_run=dry_run)["deadline_updates"] == 1
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT deadline FROM surveys").fetchone() == ("2999-12-31 18:00",)
 
 
 @pytest.mark.parametrize("failure", ["invalid", IncompleteRead(b"partial")])
