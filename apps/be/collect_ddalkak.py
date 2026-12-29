@@ -71,7 +71,10 @@ def complete_x_deadline(db_path, key, day, deadline, dry_run):
         if parsed_day and (parsed_day != day or deadline == day):
             return False
         # 파서가 모르는 시각이나 날짜가 담긴 원문은 미정으로 취급하지 않는다.
-        if raw and not date_only_deadline(raw) and re.search(r"\d|오늘|내일|자정|정오|오전|오후", raw):
+        if raw and not date_only_deadline(raw) and not re.fullmatch(
+            r"(?:(?:마감일?|기간)\s*[:：]?\s*)?(?:미정|미확인|미기재|없음|알 수 없음|추후 공지|TBD|unknown|null|[-?])?",
+            raw.strip(), re.IGNORECASE,
+        ):
             return False
         if dry_run:
             return True
