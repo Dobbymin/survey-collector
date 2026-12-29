@@ -1,16 +1,19 @@
 """Public projection, KST deadline policy and read-only agent document."""
 
+import json
 import re
 import string
 from datetime import date, datetime, time, timedelta, timezone
 from html import escape
+from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 from collect import normalize_deadline
 from survey_meta import load_platforms
 
 KST = timezone(timedelta(hours=9), "KST")
-PUBLIC_ORIGIN = "https://info.dobbymin.cloud"
+AGENT_REQUESTS = json.loads(Path(__file__).with_name("agent_requests.json").read_text(encoding="utf-8"))
+PUBLIC_ORIGIN = AGENT_REQUESTS["document_url"].removesuffix("/agent.md")
 PUBLIC_FIELDS = (
     "id", "source_url", "source_author", "title", "description", "survey_url",
     "deadline", "deadline_sort", "collected_at", "requires_login", "requires_sns_post",
@@ -96,11 +99,9 @@ PROCEDURE = [
     "제출 대상, 내용, 필수 동의를 보여 주고 한 번에 승인받는다. 승인 범위 밖의 질문이나 조건 변경에는 다시 확인한다.",
     "실제 제출 완료 화면을 확인한 경우에만 상세에서 참여 완료를 표시한다. 결과 불명 시 재제출하지 말고 완료, 보류, 제외 사유를 보고한다.",
 ]
-REQUEST = f"{PUBLIC_ORIGIN}/agent.md 를 읽고 마감 전 설문 중 로그인과 SNS 활동이 필요 없고 내가 참여할 수 있는 것만 골라줘. 필요한 정보와 의견 문항을 한 번에 물어보고, 내가 승인한 설문만 제출해줘. 제출 완료 화면을 확인한 뒤 참여 완료로 표시해줘."
-SOON_REQUEST = REQUEST.replace("마감 전 설문 중", "한국 시간 기준 오늘 또는 내일 마감되는 설문 중")
 AGENT_INSTRUCTIONS = {
     "version": 7, "audience": "AI Agent", "summary": "승인받은 설문만 제출하고 현재 브라우저에 완료 기록을 남긴다.",
-    "request": REQUEST, "soon_request": SOON_REQUEST, "document_url": f"{PUBLIC_ORIGIN}/agent.md",
+    **AGENT_REQUESTS,
     "eligible_statuses": ["NOT_STARTED"], "skip_statuses": {"COMPLETED": "다시 참여하지 않는다."},
     "steps": [{"n": i + 1, "action": f"참여 절차 {i + 1}", "detail": step} for i, step in enumerate(PROCEDURE)],
     "rules": {"do": PROCEDURE, "dont": ["허위 개인정보를 입력하지 않는다", "승인 없이 제출하거나 결과가 불명확한 설문을 재제출하지 않는다", "제출 확인 없이 참여 완료로 표시하지 않는다"]},

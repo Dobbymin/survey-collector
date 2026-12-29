@@ -10,7 +10,7 @@ WORKDIR /app
 COPY apps/be/pyproject.toml apps/be/uv.lock ./
 RUN uv sync --frozen --no-dev
 
-COPY apps/be/*.py ./
+COPY apps/be/*.py apps/be/agent_requests.json ./
 COPY apps/be/static ./static
 COPY apps/be/scripts ./scripts
 

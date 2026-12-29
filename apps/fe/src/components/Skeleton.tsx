@@ -65,16 +65,6 @@ export function SurveyListSkeleton({ rows = 8, message = '설문을 불러오는
   </SkeletonStatus>
 }
 
-export function AgentInstructionsSkeleton() {
-  return <SkeletonStatus message="요청문을 불러오는 중이에요.">
-    <div className="survey-agent-preview"><SkeletonLines /></div>
-    <div className="survey-agent-actions flex flex-wrap gap-2">
-      <SkeletonBlock width="98px" height="var(--survey-action-height)" />
-      <SkeletonBlock width="86px" height="var(--survey-action-height)" />
-    </div>
-  </SkeletonStatus>
-}
-
 export function SurveyDetailSkeleton() {
   return <SkeletonStatus message="설문 상세 정보를 불러오는 중이에요.">
     <div className="space-y-4">
