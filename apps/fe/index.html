@@ -14,6 +14,24 @@
       .survey-boot-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     </style>
     <script>
+      // Only the default listing needs an early request. The query client adopts it once.
+      if (['', '#', '#/', '#/surveys', '#/surveys/', '#/dashboard'].includes(location.hash)) {
+        const url = '/api/surveys?search=&scope=recommended&sort=deadline&limit=12&page=1';
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 30000);
+        const pending = {url, controller, timer, startedAt: performance.now()};
+        pending.result = fetch(url, {signal: controller.signal}).then(async response => {
+          try { return {response, body: await response.json(), parsed: true}; }
+          catch (error) {
+            if (controller.signal.aborted) return {error};
+            return {response, parsed: false};
+          }
+        }).catch(error => ({error})).then(result => {
+          pending.ready = result;
+          return result;
+        });
+        window.__surveyInitialRequest = pending;
+      }
       // A failed module fetch is not an endlessly loading app.
       document.addEventListener('error', function(event) {
         if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;

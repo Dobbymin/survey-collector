@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { ApiError } from '../api/axios'
+import { ApiError } from '../api/client'
 
 function shouldRetry(failureCount: number, error: unknown): boolean {
   // 4xx(404 등)는 재시도해도 결과가 같다. 숨은 탭에서 재시도 대기(paused)에

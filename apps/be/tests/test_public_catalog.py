@@ -178,3 +178,80 @@ def test_event_catalog_deadlines_and_same_order(client, monkeypatch):
     live_host = TestClient(main.app, base_url="http://info.dobbymin.cloud")
     assert "같은 목록의 JSON: https://info.dobbymin.cloud/event.json" in live_host.get("/agent.md").text
     assert live_host.get("/event.json").json()["document_url"] == "https://info.dobbymin.cloud/agent.md"
+
+def test_list_candidate_optimizations_preserve_all_filters_and_pages(client, monkeypatch):
+    from itertools import product
+    from datetime import datetime
+    from public_catalog import KST, public_rows, qualifies
+
+    now = datetime(2026, 12, 30, 0, 0, tzinfo=KST)
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now
+    monkeypatch.setattr(main, "datetime", FrozenDatetime)
+    specs = [
+        ("2026-12-29", "2026-12-29", 0, 0),
+        ("2026-12-30", "2026-12-30", 0, 0),
+        ("2026-12-31 09:00", "2026-12-31", 0, 0),
+        ("2026-12-30", "20261230", 0, 0),
+        ("invalid", "2026-12-01", 0, 0),
+        ("2026-12-31", "2026-12-31", 1, 0),
+        ("2026-12-31", "2026-12-31", None, 0),
+        ("2026-12-31", "2026-12-31", 0, None),
+        (None, None, 0, 0),
+    ]
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        for i, (raw, day, login, sns) in enumerate(specs, 1):
+            conn.execute("INSERT INTO surveys (source_url,source_text,title,description,deadline,deadline_sort,requires_login,requires_sns_post,survey_url,sns_platforms) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                         (f"https://example.test/{i}", "private", ("Straße" if i%2 else "other"), "fixture", raw, day, login, sns, "javascript:alert(1)" if i==2 else "https://example.test/form", '["instagram"]'))
+        conn.row_factory = sqlite3.Row
+        rows=public_rows(conn,now)
+    for scope, login, sort, search in product(
+            ("recommended","soon","all","unfiltered"), (None,"true","false","unknown"),
+            ("recent","deadline","deadline_desc"), ("","STRASSE")):
+        expected = [row for row in rows if qualifies(row,scope,now) and (login is None or row["requires_login"]=={"true":1,"false":0,"unknown":None}[login])
+                    and (not search or search.casefold() in row["title"].casefold())]
+        if sort=="deadline":
+            expected.sort(key=lambda row:({"OPEN":0,"UNKNOWN":1,"CLOSED":2}[row["progress"]],row["deadline_at"] or "",row["id"]))
+        elif sort=="deadline_desc":
+            expected.sort(key=lambda row:(row["deadline_at"] is not None,row["deadline_at"] or "",row["id"]),reverse=True)
+        else:
+            expected.sort(key=lambda row:row["id"],reverse=True)
+        params={"scope":scope,"sort":sort,"search":search,"limit":3,"page":1}
+        if login is not None:params["requires_login"]=login
+        for page in (1,2):
+            params["page"]=page
+            response=client.get("/api/surveys",params=params).json()
+            assert response=={"items":expected[(page-1)*3:page*3],"total":len(expected),"page":page,"limit":3},params
+
+def test_list_candidate_and_page_use_same_snapshot(client, monkeypatch):
+    sid = make_survey(client, "https://example.test/snapshot", "before", deadline="2999-12-31")
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+    original = main.public_page_rows
+    changed = False
+
+    def change_between_queries(conn, candidates):
+        nonlocal changed
+        if not changed:
+            with sqlite3.connect(collect.DB_PATH) as writer:
+                writer.execute("UPDATE surveys SET title='after' WHERE id=?", (sid,))
+            changed = True
+        return original(conn, candidates)
+
+    monkeypatch.setattr(main, "public_page_rows", change_between_queries)
+    first = client.get("/api/surveys").json()
+    assert first["total"] == 1 and first["items"][0]["title"] == "before"
+    second = client.get("/api/surveys").json()
+    assert second["total"] == 1 and second["items"][0]["title"] == "after"
+
+def test_document_payload_larger_than_single_batch(client):
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        for i in range(520):
+            conn.execute("INSERT INTO surveys (source_url,source_text,title,deadline,deadline_sort,requires_login,requires_sns_post) VALUES (?,?,?,?,?,?,?)",
+                         (f"https://example.test/batch/{i}", "fixture", f"item {i}", "2999-12-31", "2999-12-31", 0, 0))
+    catalog=client.get("/event.json").json()
+    assert catalog["total"]==520
+    assert [row["id"] for row in catalog["items"]]==list(range(1,521))
+    assert "### 520." in client.get("/agent.md").text
