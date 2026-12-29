@@ -19,7 +19,7 @@ export function SurveyListSkeleton({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="overflow-hidden rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)]"
+      className="overflow-hidden survey-surface"
     >
       <span className="sr-only">{message}</span>
       {Array.from({ length: rows }).map((_, idx) => (
@@ -58,7 +58,7 @@ export function StatCardsSkeleton({ message = '통계를 불러오는 중...' }:
         <div
           key={idx}
           aria-hidden="true"
-          className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4"
+          className="survey-surface p-4"
         >
           <SkeletonBlock className="h-4 w-16" />
           <SkeletonBlock className="mt-2 h-8 w-14" />
@@ -78,7 +78,7 @@ export function AgentInstructionsSkeleton({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6"
+      className="survey-surface p-6"
     >
       <span className="sr-only">{message}</span>
       <div aria-hidden="true">
@@ -120,7 +120,7 @@ export function SurveyDetailSkeleton({
       <div aria-hidden="true" className="space-y-4">
         <SkeletonBlock className="h-5 w-20" />
 
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+        <div className="survey-surface p-4 md:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <SkeletonBlock className="h-7 w-72 max-w-full" />
             <div className="flex gap-2">
@@ -140,7 +140,7 @@ export function SurveyDetailSkeleton({
           </div>
         </div>
 
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+        <div className="survey-surface p-4 md:p-6">
           <SkeletonBlock className="h-5 w-24" />
           <SkeletonBlock className="mt-2 h-4 w-72 max-w-full" />
           <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-2">
@@ -153,7 +153,7 @@ export function SurveyDetailSkeleton({
           </div>
         </div>
 
-        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+        <div className="survey-surface p-4 md:p-6">
           <div className="flex items-center justify-between gap-3">
             <SkeletonBlock className="h-5 w-24" />
             <SkeletonBlock className="h-8 w-36 rounded-md" />

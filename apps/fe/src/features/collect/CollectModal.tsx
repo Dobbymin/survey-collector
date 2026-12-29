@@ -1,3 +1,4 @@
+import { primaryAction, secondaryAction } from '../../components/design'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { collectSurvey } from '../../api/admin'
@@ -55,10 +56,10 @@ export function CollectModal() {
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
       }}
-      aria-labelledby="collect-title" className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 sm:p-6 backdrop:bg-black/50">
+      aria-labelledby="collect-title" className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto survey-dialog p-5 sm:p-6">
       <div>
 
-        <h2 id="collect-title" className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+        <h2 id="collect-title" className="survey-section-title">
           새 설문 수집
         </h2>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
@@ -73,7 +74,7 @@ export function CollectModal() {
             aria-label="X 게시물 URL"
             maxLength={2000}
             required
-            className="w-full rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            className="survey-input w-full"
           />
           <label htmlFor="collect-source-text" className="block text-sm font-medium">게시물 본문</label>
           <textarea id="collect-source-text"
@@ -84,7 +85,7 @@ export function CollectModal() {
             maxLength={10000}
             required
             rows={5}
-            className="w-full rounded-md border border-[var(--border-strong)] bg-white p-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            className="survey-input w-full"
           />
           {mutation.isPending && (
             <p role="status" className="text-sm text-[var(--text-secondary)]">
@@ -92,14 +93,14 @@ export function CollectModal() {
             </p>
           )}
           {mutation.isError && (
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm text-[var(--seed-color-fg-critical-contrast)]">
               {(mutation.error as Error).message}
             </p>
           )}
           {mutation.isSuccess && (
             <p
               role="status"
-              className={`text-sm ${mutation.data.saved ? 'text-emerald-700' : 'text-amber-700'}`}
+              className={`text-sm ${mutation.data.saved ? 'text-[var(--seed-color-fg-positive-contrast)]' : 'text-[var(--seed-color-fg-warning-contrast)]'}`}
             >
               {mutation.data.message}
             </p>
@@ -109,14 +110,14 @@ export function CollectModal() {
               type="button"
               onClick={closeAndReset}
               disabled={mutation.isPending}
-              className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+              className={secondaryAction}
             >
               닫기
             </button>
             <button
               type="submit"
               disabled={!canSubmit || mutation.isPending || Boolean(mutation.data?.saved)}
-              className="cursor-pointer rounded-md bg-[var(--action-primary-bg)] px-4 py-2 text-sm font-medium text-[var(--action-primary-text)] hover:bg-[var(--action-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
+              className={primaryAction}
             >
               {mutation.isPending ? '수집 중' : mutation.isSuccess && mutation.data.saved ? '저장 완료' : '수집 요청'}
             </button>

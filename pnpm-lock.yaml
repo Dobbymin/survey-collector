@@ -193,6 +193,9 @@ importers:
 
   apps/fe:
     dependencies:
+      '@seed-design/css':
+        specifier: 2.8.3
+        version: 2.8.3
       '@tanstack/react-query':
         specifier: ^5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
@@ -485,6 +488,9 @@ packages:
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
+
+  '@seed-design/css@2.8.3':
+    resolution: {integrity: sha512-cvRSaWY57W7pyFhP9WXYINAUeC8+dCvsUb79yd0v0nhnrtXFOsQSYJ4AmXtitfgspGZk75rc7dwsTzcu9EQzgQ==}
 
   '@solid-primitives/event-listener@2.4.6':
     resolution: {integrity: sha512-5I0YJcTVYIWoMmgBSROBZGcz+ymhew/pGTg2dHW74BUjFKsV8Li4bOZYl0YAGP4mHw5o4UBd9/BEesqBci3wxw==}
@@ -1756,6 +1762,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.1': {}
+
+  '@seed-design/css@2.8.3': {}
 
   '@solid-primitives/event-listener@2.4.6(solid-js@1.9.20)':
     dependencies:

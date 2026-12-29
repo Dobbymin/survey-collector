@@ -1,3 +1,4 @@
+import { primaryAction } from '../components/design'
 import { Link } from 'react-router-dom'
 import { useStats } from '../hooks/useStats'
 import { StatCards } from '../features/dashboard/StatCards'
@@ -12,14 +13,14 @@ export function DashboardPage() {
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
+          <h1 className="survey-page-title">
             설문 현황
           </h1>
           <Link
             to="/surveys"
-            className="inline-flex cursor-pointer items-center rounded-md bg-[var(--action-primary-bg)] px-3 py-2 text-xs font-medium text-[var(--action-primary-text)] hover:bg-[var(--action-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-2"
+            className={primaryAction}
           >
-            설문 목록 보기 →
+            설문 목록 보기
           </Link>
         </div>
         {isPending && <StatCardsSkeleton />}

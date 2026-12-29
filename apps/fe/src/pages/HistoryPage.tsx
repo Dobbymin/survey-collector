@@ -11,7 +11,7 @@ export function HistoryPage() {
   const ids = (stats.data?.valid_ids ?? []).filter(id => Boolean(records[id])).sort((a,b) => Date.parse(records[b]) - Date.parse(records[a]))
   const queries = useQueries({queries: ids.map(id => ({queryKey: ['survey', id], queryFn: () => fetchSurvey(id)}))})
   return <section className="space-y-4">
-    <h1 className="text-xl font-bold">내 참여 기록</h1>
+    <h1 className="survey-page-title">내 참여 기록</h1>
     <p className="text-sm text-[var(--text-secondary)]">이 브라우저에 저장한 기록이에요. 다른 기기와 공유되지 않고 브라우저 데이터를 지우면 사라져요.</p>
     {stats.isError && <QueryError message="설문 정보를 불러오지 못했어요." onRetry={() => void stats.refetch()} />}
     {(stats.isPending || queries.some(q => q.isPending)) && <p role="status">기록을 불러오고 있어요.</p>}
