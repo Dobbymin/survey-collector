@@ -21,6 +21,8 @@ type PendingRequest = {
 declare global {
   interface Window {
     __surveyInitialRequest?: PendingRequest
+    __surveyAppStarted?: boolean
+    __surveyPreviewPaint?: Promise<void>
   }
 }
 

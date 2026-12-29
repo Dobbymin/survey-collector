@@ -13,6 +13,8 @@
       @media(max-width:639px){.survey-boot{padding:8px 16px}.survey-boot-header{height:84px;align-items:flex-start;padding-top:8px}.survey-boot-main{padding-top:24px}}
       .survey-boot-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     </style>
+    <!--# block name="survey_initial_empty" --><!--# endblock -->
+    <!--# include virtual="/_survey_initial" stub="survey_initial_empty" -->
     <script>
       // Translate old same-origin hash routes before the router and prefetch start.
       if ((location.pathname === '/' || location.pathname === '/index.html') && location.hash.startsWith('#/')) {
@@ -34,16 +36,33 @@
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), 30000);
         const pending = {url, controller, timer, startedAt: performance.now()};
-        pending.result = fetch(url, {signal: controller.signal}).then(async response => {
-          try { return {response, body: await response.json(), parsed: true}; }
-          catch (error) {
-            if (controller.signal.aborted) return {error};
-            return {response, parsed: false};
+        let embedded;
+        try {
+          const node = document.getElementById('survey-initial-data');
+          if (node) {
+            const page = JSON.parse(node.textContent || '');
+            if (Array.isArray(page.items) && page.page === 1 && page.limit === 12
+                && typeof page.total === 'number' && page.total >= page.items.length && page.items.length <= page.limit) {
+              embedded = {response: new Response(null, {status: 200}), body: page, parsed: true};
+            }
           }
-        }).catch(error => ({error})).then(result => {
-          pending.ready = result;
-          return result;
-        });
+        } catch { /* Any missing or malformed server fragment falls back to the public API. */ }
+        if (embedded) {
+          pending.ready = embedded;
+          pending.result = Promise.resolve(embedded);
+          window.__surveyEmbeddedList = true;
+        } else {
+          pending.result = fetch(url, {signal: controller.signal}).then(async response => {
+            try { return {response, body: await response.json(), parsed: true}; }
+            catch (error) {
+              if (controller.signal.aborted) return {error};
+              return {response, parsed: false};
+            }
+          }).catch(error => ({error})).then(result => {
+            pending.ready = result;
+            return result;
+          });
+        }
         window.__surveyInitialRequest = pending;
       }
       // A failed module fetch is not an endlessly loading app.
@@ -62,6 +81,36 @@
   <body>
     <div id="root"><div class="survey-boot" role="status" data-loading-skeleton><span class="survey-boot-sr">앱을 불러오는 중이에요.</span><div aria-hidden="true"><div class="survey-boot-header"><span class="survey-boot-bar" style="width:110px;height:22px"></span><span class="survey-boot-bar" style="width:70px;height:18px"></span></div><div class="survey-boot-main"><span class="survey-boot-bar" style="width:150px;height:28px"></span><span class="survey-boot-bar" style="width:min(386px,100%);height:42px"></span><span class="survey-boot-bar" style="height:162px"></span><span class="survey-boot-bar" style="height:48px"></span><div class="survey-boot-row"><span class="survey-boot-bar" style="width:65%;height:18px"></span><span class="survey-boot-bar" style="width:45%;height:15px"></span></div><div class="survey-boot-row"><span class="survey-boot-bar" style="width:65%;height:18px"></span><span class="survey-boot-bar" style="width:45%;height:15px"></span></div></div></div></div><div id="survey-boot-error" hidden role="alert" class="survey-boot">화면을 불러오지 못했어요. 새로고침해 주세요.</div></div>
     <noscript><style>.survey-boot[role="status"]{display:none}</style>이 사이트를 이용하려면 JavaScript를 켜 주세요.</noscript>
-    <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // Reveal real public rows only after applying the browser's personal completion filter.
+      if (window.__surveyEmbeddedList) {
+        try {
+          const template = document.getElementById('survey-initial-screen');
+          const boot = document.querySelector('#root .survey-boot');
+          const body = window.__surveyInitialRequest?.ready?.body;
+          if (template instanceof HTMLTemplateElement && boot && body) {
+            const raw = localStorage.getItem('survey-collector.participation.v1');
+            const records = raw ? JSON.parse(raw) : {};
+            if (!records || typeof records !== 'object' || Array.isArray(records)) throw Error('storage');
+            const completed = new Set(Object.entries(records).filter(([id,value]) =>
+              /^[1-9]\d*$/.test(id) && typeof value === 'string' && Number.isFinite(Date.parse(value))).map(([id]) => id));
+            const fragment = template.content.cloneNode(true);
+            const rows = Array.from(fragment.querySelectorAll('[data-survey-id]'));
+            rows.forEach(row => { if (completed.has(row.dataset.surveyId)) row.remove(); });
+            const count = rows.filter(row => !completed.has(row.dataset.surveyId)).length;
+            if (count) {
+              fragment.querySelector('.survey-count-slot').textContent = '표시 ' + count + '건 / 조회 ' + body.total + '건';
+              boot.classList.add('survey-initial-preview');
+              boot.removeAttribute('role');
+              boot.removeAttribute('data-loading-skeleton');
+              boot.setAttribute('aria-busy','true');
+              boot.replaceChildren(fragment);
+              window.__surveyPreviewPaint = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }
+          }
+        } catch { /* Storage or fragment failures retain the normal loading shell. */ }
+      }
+    </script>
+    <script type="module" src="/src/startApp.ts"></script>
   </body>
 </html>

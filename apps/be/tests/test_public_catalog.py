@@ -280,3 +280,21 @@ def test_spa_direct_paths_do_not_override_api_or_documents(client):
     assert client.get("/api/does-not-exist").status_code==404
     assert client.get("/agent.md").headers["content-type"].startswith("text/markdown")
     assert client.get("/event.json").headers["content-type"]=="application/json"
+
+def test_initial_html_fragment_uses_same_public_page_and_escapes_script(client):
+    import json
+    sid=make_survey(client,"https://example.test/initial","</script><!--#include virtual='/bad'-->",deadline="2999-12-31")
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        conn.execute("UPDATE surveys SET requires_login=0, requires_sns_post=0, participation_notes='PRIVATE_NOTE' WHERE id=?", (sid,))
+    actual=client.get("/internal/initial-list-data")
+    assert actual.status_code==200 and actual.headers["cache-control"]=="no-store"
+    assert actual.headers["content-type"].startswith("text/html")
+    prefix='<script type="application/json" id="survey-initial-data">'
+    assert actual.text.startswith(prefix)
+    payload, markup = actual.text[len(prefix):].split("</script>", 1)
+    assert markup.startswith('<template id="survey-initial-screen">')
+    assert "&lt;/script&gt;" in markup and "<!--" not in markup
+    assert "PRIVATE_NOTE" not in markup and "표시 1건 / 조회 1건" in markup
+    assert "</script>" not in payload and "<!--" not in payload and "PRIVATE_NOTE" not in payload
+    expected=client.get("/api/surveys?search=&scope=recommended&sort=deadline&limit=12&page=1").json()
+    assert json.loads(payload)==expected
