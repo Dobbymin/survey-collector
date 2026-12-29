@@ -74,16 +74,49 @@ def test_ddalkak_and_x_share_duplicate_keys(isolated_env, monkeypatch):
         {"title": "X 중복", "survey_url": "https://form.naver.com/response/ghijkl"}
     ])
     args = _kw_only(data_dir=data_dir, db_path=db_path, include_ddalkak=True, keywords=("설문",))
-    for dry, saved, duplicates in ((True, 0, 2), (False, 1, 2), (False, 0, 3)):
+    for dry, saved, duplicates, updates in ((True, 0, 2, 1), (False, 1, 2, 1), (False, 0, 3, 0)):
         code, summary = collect_x.run_collection(**args, dry_run=dry)
         assert code == 0
         assert summary["ddalkak"]["saved"] == saved
         assert summary["ddalkak"]["duplicates"] == duplicates
+        assert summary["ddalkak"]["deadline_updates"] == updates
         assert summary["ddalkak"]["expired"] == 1
         assert summary["saved"] == 0
         with sqlite3.connect(db_path) as conn:
-            rows = conn.execute("SELECT title,deadline_sort FROM surveys ORDER BY id").fetchall()
-            assert rows == ([("기존", None)] if dry else [("기존", None), ("만족도 조사", "2999-12-31")])
+            rows = conn.execute("SELECT title,deadline,deadline_sort FROM surveys ORDER BY id").fetchall()
+            assert rows == ([("기존", None, None)] if dry else [
+                ("기존", "2999-12-31 18:00", "2999-12-31"),
+                ("만족도 조사", "2999-12-31 18:00", "2999-12-31"),
+            ])
+
+
+@pytest.mark.parametrize("raw, incoming, expected", [
+    ("12/31(목)", "2026-12-31 18:00", "2026-12-31 18:00"),
+    ("12/31", "2026-12-31", "12/31"),
+    ("12/31 오후 6시까지", "2026-12-31 19:00", "12/31 오후 6시까지"),
+    ("12/31 24:00", "2026-12-31 18:00", "12/31 24:00"),
+    ("12/30", "2026-12-31 18:00", "12/30"),
+    ("마감일 미정", "2026-12-31", "2026-12-31"),
+])
+def test_ddalkak_fills_only_missing_x_deadline(isolated_env, raw, incoming, expected):
+    from datetime import date
+    from survey_meta import survey_url_key
+
+    db_path, _ = isolated_env
+    url = "https://form.naver.com/response/abcdef"
+    collect.save_survey(
+        "https://x.com/tester/status/1", "원문", {"survey_url": url, "deadline": raw},
+        reference_date=date(2026, 12, 29),
+    )
+    with sqlite3.connect(db_path) as conn:
+        conn.execute("UPDATE surveys SET participation_status='COMPLETED'")
+    args = (db_path, survey_url_key(url), "2026-12-31", incoming)
+    assert collect_ddalkak.complete_x_deadline(*args, dry_run=False) == (raw != expected)
+    assert not collect_ddalkak.complete_x_deadline(*args, dry_run=False)
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute(
+            "SELECT deadline,source_text,participation_status FROM surveys"
+        ).fetchall() == [(expected, "원문", "COMPLETED")]
 
 
 @pytest.mark.parametrize("failure", ["invalid", IncompleteRead(b"partial")])

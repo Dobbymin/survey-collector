@@ -7,9 +7,10 @@ import urllib.request
 from datetime import datetime
 from html import unescape
 from http.client import HTTPException
+from urllib.parse import urlsplit
 
 import collect
-from public_catalog import KST, deadline_end, safe_url
+from public_catalog import KST, date_only_deadline, deadline_end, safe_url
 from survey_meta import survey_url_key
 
 ORIGIN = "https://ddalkak.work"
@@ -56,8 +57,31 @@ def survey_data(event, deadline, url):
     }
 
 
+def complete_x_deadline(db_path, key, day, deadline, dry_run):
+    with sqlite3.connect(db_path) as conn:
+        row = conn.execute(
+            "SELECT id, source_url, deadline, deadline_sort FROM surveys "
+            "WHERE survey_url_key = ? AND status != 'duplicate'", (key,)
+        ).fetchone()
+        if not row or urlsplit(row[1]).hostname not in collect._X_HOSTS:
+            return False
+        survey_id, _, raw, known_day = row
+        parsed_day = known_day or collect.normalize_deadline(raw, reference_date=datetime.fromisoformat(day).date())
+        if parsed_day and (parsed_day != day or deadline == day or not date_only_deadline(raw)):
+            return False
+        if dry_run:
+            return True
+        # 수집 도중 운영자가 바꾼 마감일은 덮어쓰지 않는다.
+        updated = conn.execute(
+            "UPDATE surveys SET deadline = ?, deadline_sort = ? "
+            "WHERE id = ? AND survey_url_key = ? AND deadline IS ? AND deadline_sort IS ?",
+            (deadline, day, survey_id, key, raw, known_day),
+        )
+        return updated.rowcount == 1
+
+
 def collect_surveys(db_path, existing_keys, remaining, dry_run):
-    result = {"saved": 0, "would_save": 0, "duplicates": 0, "expired": 0, "errors": []}
+    result = {"saved": 0, "would_save": 0, "duplicates": 0, "deadline_updates": 0, "expired": 0, "errors": []}
     with sqlite3.connect(db_path) as conn:
         known = {row[0] for row in conn.execute(
             "SELECT source_url FROM surveys WHERE source_url LIKE 'https://ddalkak.work/events/%'"
@@ -70,6 +94,7 @@ def collect_surveys(db_path, existing_keys, remaining, dry_run):
         result["errors"].append(type(exc).__name__)
         return result
 
+    checked = set()
     for event in events:
         if remaining() <= 0:
             result["errors"].append("수집 시간 초과")
@@ -95,6 +120,9 @@ def collect_surveys(db_path, existing_keys, remaining, dry_run):
                 raise ValueError("잘못된 참여 URL")
             if key in existing_keys:
                 result["duplicates"] += 1
+                if key not in checked and complete_x_deadline(db_path, key, day, deadline, dry_run):
+                    result["deadline_updates"] += 1
+                checked.add(key)
                 continue
             data = survey_data(event, deadline, url)
             if not data["title"].strip():

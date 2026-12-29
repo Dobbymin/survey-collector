@@ -44,6 +44,8 @@ uv add <pkg> / uv add --dev <pkg>
 
 실행마다 딸깍의 `events.json`에서 `entryType=survey`인 항목을 골라 상세 페이지에서 참여 링크를 읽는다.
 이미 저장한 딸깍 상세 주소는 건너뛴다. 결과는 로그의 `ddalkak`에 기록한다. 오류가 나도 X 수집을 이어간다.
+같은 설문이 X에 있으면 마감 미정일 때 날짜를 채우고, 날짜가 같으면 누락된 시각을 채운다.
+`deadline_updates`는 보완 건수다. `--dry-run`에서는 보완 예정 건수를 표시한다.
 일반 실행은 마감일이 미정인 기존 설문도 게시일 기준으로 다시 계산한다. `--dry-run`은 DB를 수정하지 않는다.
 
 X에서는 키워드 검색(`collect_x.KEYWORDS`, 키워드당 `SEARCH_LIMIT`개)을 먼저 하고, 남은 시간에
