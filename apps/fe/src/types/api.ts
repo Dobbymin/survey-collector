@@ -14,8 +14,10 @@ export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
 // 목록 필터 값. ACTIVE = 마감 제외(진행중 + 마감 미정), '' = 전체
 export type ProgressFilter = ProgressStatus | 'ACTIVE' | ''
 
+const kstDateFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+
 export function getLocalTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const parts = kstDateFormatter.formatToParts(new Date())
   const part = (name: string) => parts.find(p => p.type === name)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }
@@ -121,30 +123,4 @@ export interface CollectResult {
   saved: boolean
   message: string
   data: Record<string, unknown> | null
-}
-
-// GET /api/agent-instructions 응답 — 백엔드 main.AGENT_INSTRUCTIONS가 단일 출처
-export interface AgentStep {
-  n: number
-  action: string
-  detail: string
-}
-
-export interface AgentInstructions {
-  version: number
-  audience: string
-  request: string
-  soon_request: string
-  document_url: string
-  summary: string
-  eligible_statuses: ParticipationStatus[]
-  skip_statuses: Partial<Record<ParticipationStatus, string>>
-  steps: AgentStep[]
-  rules: { do: string[]; dont: string[] }
-  api: {
-    instructions: string
-    list_surveys: string
-    survey_detail: string
-    participation_statuses: ParticipationStatus[]
-  }
 }

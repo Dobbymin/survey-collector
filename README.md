@@ -25,7 +25,7 @@ X에 올라오는 설문 모집 글은 여러 게시물에 흩어져 있고 마�
   설문은 현재 브라우저에 '참여 완료'로 기록한다.
 - **운영자 작업 지시문**: 인증 후 설문마다 Pickle Agent에 전달할 지시문을 생성하고 복사할 수 있다.
 - **AI Agent 안내**: 접속한 AI Agent가 따를 절차와 규칙을 첫 화면과
-  `GET /api/agent-instructions`로 제공한다.
+  `GET /api/agent-instructions`로 제공한다. 첫 화면의 고정 요청문은 `apps/be/agent_requests.json`을 서버와 공유하여 빌드에 포함하고 브라우저가 API를 호출하지 않는다. `/agent.md`는 현재 설문을 조회하는 동적 문서다.
 
 ### 구성
 

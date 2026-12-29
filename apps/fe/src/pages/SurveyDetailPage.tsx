@@ -8,27 +8,21 @@ import { StatusBadge } from '../features/participation/StatusBadge'
 import { ParticipationPanel } from '../features/participation/ParticipationPanel'
 import { ParticipationConditions } from '../features/participation/ParticipationConditions'
 import { QueryError } from '../components/QueryState'
-import { SurveyDetailSkeleton } from '../components/Skeleton'
+import { SurveyDetailSkeleton, RefreshSkeleton } from '../components/Skeleton'
 
 export function SurveyDetailPage() {
   const params = useParams()
   const surveyId = Number(params.id)
-  const { data: survey, isPending, isError, error, refetch } = useSurvey(surveyId)
+  const { data: survey, isPending, isFetching, isError, error, refetch } = useSurvey(surveyId)
   const completed = useParticipationStore(state => Boolean(state.records[surveyId]))
   const status = completed ? 'COMPLETED' : 'NOT_STARTED'
 
-  if (Number.isNaN(surveyId) || surveyId <= 0) {
+  if (!Number.isInteger(surveyId) || surveyId <= 0) {
     return <QueryError message="잘못된 설문 주소입니다." />
   }
-  if (isPending) return <SurveyDetailSkeleton />
-  if (isError || !survey)
-    return (
-      <QueryError
-        message="설문 정보를 불러오지 못했습니다."
-        detail={(error as Error | undefined)?.message}
-        onRetry={() => void refetch()}
-      />
-    )
+  const back = <div className="relative"><Link to="/surveys" className="inline-flex items-center text-sm font-medium text-[var(--text-secondary)] hover:underline focus-visible:ring-2 focus-visible:ring-zinc-900">← 설문 목록</Link>{isFetching && survey && <RefreshSkeleton message="설문 상세 정보를 갱신하고 있어요." />}</div>
+  if (isPending) return <article className="space-y-4" aria-busy="true">{back}<SurveyDetailSkeleton /></article>
+  if (isError || !survey) return <article className="space-y-4">{back}<QueryError message="설문 정보를 불러오지 못했습니다." detail={(error as Error | undefined)?.message} onRetry={() => void refetch()} /></article>
 
   const title = survey.title?.trim() || '제목 없는 설문'
 
@@ -37,16 +31,9 @@ export function SurveyDetailPage() {
       data-survey-id={String(survey.id)}
       data-status={status}
       data-deadline={survey.deadline_sort ?? ''}
-      className="space-y-4"
+      className="space-y-4" aria-busy={isFetching}
     >
-      <div>
-        <Link
-          to="/surveys"
-          className="inline-flex items-center text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-        >
-          ← 설문 목록
-        </Link>
-      </div>
+      {back}
 
       <header className="survey-surface p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">

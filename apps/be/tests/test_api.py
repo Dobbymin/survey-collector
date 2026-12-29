@@ -1,4 +1,6 @@
+import json
 import sqlite3
+from pathlib import Path
 
 import collect
 import main
@@ -21,6 +23,19 @@ def test_agent_instructions_shape(client):
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
+
+
+def test_agent_requests_match_shared_static_file(client):
+    source = json.loads((Path(main.__file__).with_name("agent_requests.json")).read_text(encoding="utf-8"))
+    body = client.get("/api/agent-instructions").json()
+    assert {key: body[key] for key in source} == source
+    assert source["request"] != source["soon_request"]
+    assert "마감 전 설문 중" in source["request"]
+    assert "한국 시간 기준 오늘 또는 내일 마감" in source["soon_request"]
+    for prompt in (source["request"], source["soon_request"]):
+        assert prompt.startswith(source["document_url"])
+        assert "내가 승인한 설문만 제출" in prompt
+    assert client.get("/agent.md").status_code == 200
 
 
 def test_agent_instructions_steps_cover_full_procedure(client):

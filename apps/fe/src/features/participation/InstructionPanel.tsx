@@ -1,3 +1,4 @@
+import { PendingLabel, SkeletonStatus, SkeletonLines } from '../../components/Skeleton'
 import { compactAction, primaryAction } from '../../components/design'
 import { useState } from 'react'
 import type { AdminSurvey } from '../../types/api'
@@ -20,7 +21,7 @@ export function InstructionPanel({ survey }: { survey: AdminSurvey }) {
   }
 
   return (
-    <section className="survey-surface p-4 md:p-6">
+    <section className="survey-surface p-4 md:p-6" aria-busy={mutation.isPending}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="survey-section-title">Hermes 작업 지시문</h2>
         <div className="flex gap-2">
@@ -39,7 +40,7 @@ export function InstructionPanel({ survey }: { survey: AdminSurvey }) {
             disabled={mutation.isPending}
             className={primaryAction}
           >
-            {mutation.isPending ? '생성 중 (최대 3분)' : instruction ? '재생성' : '지시문 생성'}
+            <PendingLabel pending={mutation.isPending} label={instruction ? '재생성' : '지시문 생성'} waiting="AI가 지시문을 생성하고 있어요. 최대 3분 걸릴 수 있어요." />
           </button>
         </div>
       </div>
@@ -47,8 +48,10 @@ export function InstructionPanel({ survey }: { survey: AdminSurvey }) {
         <pre className="mt-3 whitespace-pre-wrap break-words rounded-md border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-4 text-sm leading-relaxed text-[var(--text-secondary)]">
           {instruction}
         </pre>
+      ) : mutation.isPending ? (
+        <SkeletonStatus message="AI 작업 지시문을 생성하고 있어요. 최대 3분 걸릴 수 있어요." className="mt-3 survey-instruction-preview"><p className="text-sm text-[var(--text-secondary)]">AI가 지시문을 생성하고 있어요. 최대 3분 걸릴 수 있어요.</p><SkeletonLines rows={2} /></SkeletonStatus>
       ) : (
-        <p className="mt-3 text-sm text-[var(--text-secondary)]">
+        <p className="mt-3 survey-instruction-preview text-sm text-[var(--text-secondary)]">
           아직 생성된 지시문이 없습니다. 생성하면 AI가 Pickle에 전달할 작업 지시문을 작성합니다.
         </p>
       )}

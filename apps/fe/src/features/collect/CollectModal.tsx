@@ -1,3 +1,4 @@
+import { PendingLabel, SkeletonStatus, SkeletonBlock } from '../../components/Skeleton'
 import { primaryAction, secondaryAction } from '../../components/design'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -65,7 +66,7 @@ export function CollectModal() {
         <p className="mt-1 text-sm text-[var(--text-secondary)]">
           X 게시물 URL과 본문을 붙여넣으면 AI가 설문 여부를 분석해 저장합니다.
         </p>
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3" aria-busy={mutation.isPending}>
           <label htmlFor="collect-source-url" className="block text-sm font-medium">X 게시물 URL</label>
           <input id="collect-source-url"
             value={sourceUrl}
@@ -87,24 +88,11 @@ export function CollectModal() {
             rows={5}
             className="survey-input w-full"
           />
-          {mutation.isPending && (
-            <p role="status" className="text-sm text-[var(--text-secondary)]">
-              AI가 분석하고 있어요. 최대 3분 걸릴 수 있어요.
-            </p>
-          )}
-          {mutation.isError && (
-            <p role="alert" className="text-sm text-[var(--seed-color-fg-critical-contrast)]">
-              {(mutation.error as Error).message}
-            </p>
-          )}
-          {mutation.isSuccess && (
-            <p
-              role="status"
-              className={`text-sm ${mutation.data.saved ? 'text-[var(--seed-color-fg-positive-contrast)]' : 'text-[var(--seed-color-fg-warning-contrast)]'}`}
-            >
-              {mutation.data.message}
-            </p>
-          )}
+          <div className="survey-collect-result">
+            {mutation.isPending && <SkeletonStatus message="AI가 분석하고 있어요. 최대 3분 걸릴 수 있어요."><p className="text-sm text-[var(--text-secondary)]">AI가 분석하고 있어요. 최대 3분 걸릴 수 있어요.</p><SkeletonBlock width="78%" height="12px" className="mt-1" /></SkeletonStatus>}
+            {mutation.isError && <p role="alert" className="text-sm text-[var(--seed-color-fg-critical-contrast)]">{(mutation.error as Error).message}</p>}
+            {mutation.isSuccess && <p role="status" className={`text-sm ${mutation.data.saved ? 'text-[var(--seed-color-fg-positive-contrast)]' : 'text-[var(--seed-color-fg-warning-contrast)]'}`}>{mutation.data.message}</p>}
+          </div>
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -119,7 +107,7 @@ export function CollectModal() {
               disabled={!canSubmit || mutation.isPending || Boolean(mutation.data?.saved)}
               className={primaryAction}
             >
-              {mutation.isPending ? '수집 중' : mutation.isSuccess && mutation.data.saved ? '저장 완료' : '수집 요청'}
+              <PendingLabel pending={mutation.isPending} label={mutation.isSuccess && mutation.data.saved ? '저장 완료' : '수집 요청'} waiting="수집 중이에요." />
             </button>
           </div>
         </form>

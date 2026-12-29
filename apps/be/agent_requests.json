@@ -1,0 +1,5 @@
+{
+  "request": "https://info.dobbymin.cloud/agent.md 를 읽고 마감 전 설문 중 로그인과 SNS 활동이 필요 없고 내가 참여할 수 있는 것만 골라줘. 필요한 정보와 의견 문항을 한 번에 물어보고, 내가 승인한 설문만 제출해줘. 제출 완료 화면을 확인한 뒤 참여 완료로 표시해줘.",
+  "soon_request": "https://info.dobbymin.cloud/agent.md 를 읽고 한국 시간 기준 오늘 또는 내일 마감되는 설문 중 로그인과 SNS 활동이 필요 없고 내가 참여할 수 있는 것만 골라줘. 필요한 정보와 의견 문항을 한 번에 물어보고, 내가 승인한 설문만 제출해줘. 제출 완료 화면을 확인한 뒤 참여 완료로 표시해줘.",
+  "document_url": "https://info.dobbymin.cloud/agent.md"
+}

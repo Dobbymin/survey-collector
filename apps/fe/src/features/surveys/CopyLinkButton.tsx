@@ -1,7 +1,9 @@
+import { PendingLabel } from '../../components/Skeleton'
 import { useEffect, useRef, useState } from 'react'
 
 export function CopyLinkButton({ url, label, className }: { url: string; label: string; className: string }) {
   const [copied, setCopied] = useState(false)
+  const [copying, setCopying] = useState(false)
   const [failed, setFailed] = useState(false)
   const copyTimerRef = useRef<number | null>(null)
 
@@ -14,6 +16,8 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
   }, [])
 
   const handleCopy = async () => {
+    if (copying) return
+    setCopying(true)
     setFailed(false)
     try {
       if (navigator.clipboard?.writeText) {
@@ -39,9 +43,11 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
       } catch {
         setCopied(false)
         setFailed(true)
+        setCopying(false)
         return
       }
     }
+    setCopying(false)
     if (copyTimerRef.current !== null) {
       window.clearTimeout(copyTimerRef.current)
     }
@@ -50,7 +56,7 @@ export function CopyLinkButton({ url, label, className }: { url: string; label: 
 
   return (
     <>
-      <button type="button" onClick={() => void handleCopy()} aria-label={label} className={className}>{copied ? '복사됨' : '링크 복사'}</button>
+      <button type="button" onClick={() => void handleCopy()} aria-label={label} className={className} disabled={copying} aria-busy={copying}><PendingLabel pending={copying} label={copied ? '복사됨' : '링크 복사'} waiting="링크를 복사하고 있어요." /></button>
       {failed && <p role="alert" className="basis-full break-all text-xs text-red-700">복사하지 못했어요. 직접 복사: {url}</p>}
       {copied && <span role="status" className="sr-only">링크를 복사했어요.</span>}
     </>

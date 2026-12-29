@@ -8,6 +8,7 @@ COPY apps/fe/package.json ./apps/fe/
 RUN pnpm install --frozen-lockfile --filter @survey-collector/fe...
 
 COPY apps/fe ./apps/fe
+COPY apps/be/agent_requests.json ./apps/be/
 RUN pnpm --filter @survey-collector/fe build
 
 FROM nginx:1.27-alpine

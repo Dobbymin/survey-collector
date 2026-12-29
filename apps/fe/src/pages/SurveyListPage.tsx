@@ -8,7 +8,7 @@ import { useUiStore } from '../stores/uiStore'
 import { SurveyCard } from '../features/surveys/SurveyCard'
 import { SurveyFilters } from '../features/surveys/SurveyFilters'
 import { Empty, QueryError } from '../components/QueryState'
-import { SkeletonBlock, SurveyListSkeleton } from '../components/Skeleton'
+import { SkeletonBlock, SkeletonStatus, SurveyListSkeleton, PendingLabel } from '../components/Skeleton'
 
 export function SurveyListPage() {
   const [scope, setScope] = useState<'recommended' | 'soon' | 'all'>('recommended')
@@ -20,7 +20,8 @@ export function SurveyListPage() {
   const sort = useUiStore((state) => state.sort)
   const debouncedSearch = useDebouncedValue(search)
 
-  const { data, isPending, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useSurveys({
+  const pageSize = 12
+  const { data, isPending, isFetching, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useSurveys({
     search: debouncedSearch,
     scope,
     requires_login: scope === 'all' ? loginFilter || undefined : undefined,
@@ -31,11 +32,13 @@ export function SurveyListPage() {
       scope === 'all' && progressFilter && progressFilter !== 'ACTIVE'
         ? (progressFilter.toLowerCase() as Lowercase<typeof progressFilter>)
         : undefined,
-    limit: 100,
+    limit: pageSize,
   })
 
   const items = (data?.pages.flatMap((page) => page.items) ?? []).filter(row => !statusFilter || (statusFilter === 'COMPLETED' ? Boolean(records[row.id]) : !records[row.id]))
   const total = data?.pages[data.pages.length - 1]?.total ?? 0
+  const rawCount = data?.pages.reduce((count, page) => count + page.items.length, 0) ?? 0
+  const remaining = Math.max(1, Math.min(pageSize, total - rawCount))
 
   return (
     <section className="survey-page space-y-4">
@@ -43,14 +46,16 @@ export function SurveyListPage() {
         <h1 className="survey-page-title">
           설문 목록
         </h1>
-        {isPending ? (
-          <SkeletonBlock className="h-4 w-28" />
+        {isFetching || isPending ? (
+          <SkeletonStatus message="설문 건수를 불러오는 중이에요." className="survey-count-slot">
+            <SkeletonBlock width="112px" height="var(--seed-line-height-t3)" />
+          </SkeletonStatus>
         ) : (
           data && (
             <p
               role="status"
               aria-live="polite"
-              className="text-xs font-medium text-[var(--text-secondary)] tabular-nums"
+              className="survey-count-slot text-xs font-medium text-[var(--text-secondary)] tabular-nums"
             >
               표시 {items.length}건 / 조회 {total}건
             </p>
@@ -88,6 +93,8 @@ export function SurveyListPage() {
           </div>
         ))}
 
+      {isFetchingNextPage && !statusFilter && <SurveyListSkeleton rows={remaining} message="다음 설문을 불러오는 중이에요." />}
+
       {hasNextPage && (
         <button
           type="button"
@@ -95,7 +102,7 @@ export function SurveyListPage() {
           disabled={isFetchingNextPage}
           className={secondaryAction + ' w-full'}
         >
-          {isFetchingNextPage ? '불러오는 중...' : '더 보기'}
+          <PendingLabel pending={isFetchingNextPage} label="더 보기" waiting="다음 설문을 불러오는 중이에요." />
         </button>
       )}
     </section>
