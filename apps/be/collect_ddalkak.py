@@ -6,6 +6,7 @@ import sqlite3
 import urllib.request
 from datetime import datetime
 from html import unescape
+from http.client import HTTPException
 
 import collect
 from public_catalog import KST, deadline_end, safe_url
@@ -65,7 +66,7 @@ def collect_surveys(db_path, existing_keys, remaining, dry_run):
         events = json.loads(fetch(ORIGIN + "/events.json"))["events"]
         if not isinstance(events, list):
             raise ValueError("딸깍 목록 형식 오류")
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, HTTPException, ValueError, KeyError, TypeError) as exc:
         result["errors"].append(type(exc).__name__)
         return result
 
@@ -106,6 +107,6 @@ def collect_surveys(db_path, existing_keys, remaining, dry_run):
             known.add(page)
         except collect.DuplicateSurveyError:
             result["duplicates"] += 1
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
+        except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError, sqlite3.Error) as exc:
             result["errors"].append(type(exc).__name__)
     return result

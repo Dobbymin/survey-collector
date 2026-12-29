@@ -2,6 +2,7 @@ import fcntl
 import json
 import os
 import sqlite3
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -85,9 +86,16 @@ def test_ddalkak_and_x_share_duplicate_keys(isolated_env, monkeypatch):
             assert rows == ([("기존", None)] if dry else [("기존", None), ("만족도 조사", "2999-12-31")])
 
 
-def test_ddalkak_failure_does_not_block_x(isolated_env, monkeypatch):
+@pytest.mark.parametrize("failure", ["invalid", IncompleteRead(b"partial")])
+def test_ddalkak_failure_does_not_block_x(isolated_env, monkeypatch, failure):
     db_path, data_dir = isolated_env
-    monkeypatch.setattr(collect_ddalkak, "fetch", lambda url: "invalid")
+
+    def fetch(url):
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(collect_ddalkak, "fetch", fetch)
     monkeypatch.setattr(collect_x, "run_x_search", lambda *args: {"ok": True, "items": [_tweet("1")]})
     monkeypatch.setattr(collect, "extract_surveys", lambda *args, **kwargs: [
         {"title": "X 설문", "survey_url": "https://form.naver.com/response/abcdef"}

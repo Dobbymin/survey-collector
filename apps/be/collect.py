@@ -70,8 +70,8 @@ def run_hermes(prompt, *, retry_delays=(), sleep=time.sleep):
 
 
 # deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.
-_DEADLINE_TIME = r"(?:(?:오전|오후)\s*)?\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?"
-_DEADLINE_SUFFIX = rf"(?:\s*\([월화수목금토일]\))?(?:\s+{_DEADLINE_TIME})?(?:\s*까지)?"
+_DEADLINE_TIME = r"(?:\s*(?:오전|오후)\s*|\s+)\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?"
+_DEADLINE_SUFFIX = rf"(?:\s*\([월화수목금토일]\))?(?:{_DEADLINE_TIME})?(?:\s*까지)?"
 _DEADLINE_PATTERNS = (
     re.compile(rf"^(\d{{4}})-(\d{{1,2}})-(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
     re.compile(rf"^(\d{{4}})년\s*(\d{{1,2}})월\s*(\d{{1,2}})일{_DEADLINE_SUFFIX}$"),
@@ -83,7 +83,7 @@ _YEARLESS_DEADLINE_PATTERNS = (
     re.compile(rf"^(\d{{1,2}})\s*/\s*(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
     re.compile(rf"^(\d{{1,2}})\s*\.\s*(\d{{1,2}})\.?{_DEADLINE_SUFFIX}$"),
 )
-_TODAY_DEADLINE_RE = re.compile(rf"^오늘(?:\s+(?:{_DEADLINE_TIME}|자정))?(?:\s*까지)?$")
+_TODAY_DEADLINE_RE = re.compile(rf"^오늘(?:{_DEADLINE_TIME}|\s+자정)?(?:\s*까지)?$")
 
 _X_HOSTS = frozenset({
     "x.com",

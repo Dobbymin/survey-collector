@@ -73,6 +73,8 @@ def test_korean_meridiem_and_legacy_backfill(client):
     from migrate_db import migrate_db
 
     assert deadline_end("12/31 오전 12시", "2026-12-31") == datetime(2026, 12, 31, tzinfo=KST)
+    assert collect.normalize_deadline("2026년 12월 31일오후 6시까지") == "2026-12-31"
+    assert deadline_end("12월 31일오후 6시까지", "2026-12-31") == datetime(2026, 12, 31, 18, tzinfo=KST)
     assert deadline_end("오늘 오후 12시 30분", "2026-12-31") == datetime(2026, 12, 31, 12, 30, tzinfo=KST)
     assert deadline_end("12/31 오후 13시", "2026-12-31") is None
     with sqlite3.connect(collect.DB_PATH) as conn:
