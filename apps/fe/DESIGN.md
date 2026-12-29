@@ -115,3 +115,13 @@ https://getdesign.kr/preview/seed-design/preview.html 실제 브라우저에서 
 동일 macOS Chrome, CPU 4배 감속, API 지연 80ms, 합성 100건, 375/1440px 각 5회: #44 기준 첫 설문 표시 454.85ms → 312.70ms(31.3% 감소), LCP 326ms → 272ms(16.6% 감소), Long task 97ms → 76ms(21.6% 감소). #42 이전 측정 기준 540.55ms 대비 첫 표시 42.1% 감소. API 응답을 JS보다 먼저 받는 방식이므로 응답 이후의 전체 대기 시간은 순수 렌더링 시간으로 비교하지 않는다. 전체 초기 표시 70% 목표는 아직 미충족이다. CLS 30회 모두 0 유지. 초기 JSON 9,922B와 DOM 282개 유지. 초기 JS 두 청크의 gzip 합계 약 124.9KB → 약 104.6KB(16.3% 감소). 실제 운영 브라우저 및 실제 서버는 별도 측정한다.
 
 재현: 백엔드 `python apps/be/scripts/measure_public_api.py <임시 결과 JSON>`; 웹 `measure_list_performance.py`, `verify_initial_load.py`, `measure_layout_shift.py` 및 `measure_live_initial.py` 사용. 합성 DB 외 실제 개인정보는 사용하지 않는다. 4xx 수동 재시도, 5xx 1회 자동 재시도, 잘못된 JSON 오류 복구, 초기 요청 1회, 추가 페이지 및 상세/기록/운영 경로 격리, 공개 요청문 복사 검증 완료.
+
+## #53·#54 공개 링크와 주소 경로
+
+React Router의 BrowserRouter로 전환한다. 설문 목록 `/`, `/surveys`, 설문 상세 `/surveys/:id`, 기록 `/history`, 운영자 `/admin`은 실제 주소 경로를 사용한다. 옛 `/#/surveys/:id` 등은 브라우저 초기 실행 시 같은 출처에서만 새 경로로 바꾸고 쿼리를 유지한다. 이전 대시보드 경로는 첫 화면으로 이동한다. 외부 주소처럼 구성된 해시는 외부로 이동하지 않는다. 운영 Nginx의 SPA fallback과 개발 Vite의 fallback, 백엔드 직접 접근 경로를 확인한다. 공개 API·Markdown·JSON의 주소는 충돌하지 않는다. 초기 목록 prefetch는 목록 경로에서만 실행한다.
+
+공개 설문 문서와 JSON의 상세 주소도 새 경로를 제공한다. Markdown 원문은 `상세: URL / 설문: URL / 모집 글: URL` 평문 형식이며 URL 검사 및 필요한 인코딩, 누락 안내는 유지한다. JSON에는 같은 공개 주소를 그대로 제공한다.
+
+검증: 직접/기존 해시/쿼리/악성 해시/새로고침/뒤로·앞으로 이동 및 신규 경로별 목록 요청 격리, 정적 요청문, 4xx·5xx·JSON 오류 복구, 개발 Vite와 직접 FastAPI fallback, 서버 124개 및 웹 빌드 통과. 사용자 데이터나 실제 설문 제출은 사용하지 않았다.
+
+라우팅 변경 후 합성 Chrome 15회 CLS 모두 0.

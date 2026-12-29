@@ -53,8 +53,8 @@ def test_document_complete_and_filters(client):
     assert res.status_code == 200 and res.headers["content-type"] == "text/markdown; charset=utf-8"
     assert "전체 108건" in res.text and "기본 추천 (로그인·SNS 불필요) (105건)" in res.text
     assert "PRIVATE_" not in res.text and "(javascript:" not in res.text
-    assert "/#/surveys/110)" not in res.text and "/#/surveys/106)" not in res.text
-    assert "/#/surveys/107)" in res.text
+    assert "/surveys/110 " not in res.text and "/surveys/106 " not in res.text
+    assert "/surveys/107 " in res.text
     events = client.get("/event.json").json()
     assert events["total"] == 108 and len(events["items"]) == 108
     assert 110 not in [item["id"] for item in events["items"]] and 106 not in [item["id"] for item in events["items"]]
@@ -155,7 +155,7 @@ def test_event_catalog_deadlines_and_same_order(client, monkeypatch):
     assert catalog["counts"] == {"recommended": 3, "requires_activity": 1, "conditions_unknown": 1, "deadline_unknown": 1}
     ids = [row["id"] for row in catalog["items"]]
     assert ids == [1, 3, 2, 4, 5, 6]
-    assert [int(i) for i in re.findall(r"\[상세\]\([^)]*/#/surveys/(\d+)\)", markdown)] == ids
+    assert [int(i) for i in re.findall(r"상세: \S+/surveys/(\d+)\s", markdown)] == ids
     assert len(re.findall(r"^### \d+\.", markdown, re.M)) == len(ids)
     assert "2026-12-29 (오늘 마감)" in markdown
     assert "2026-12-29 24:00 (오늘 마감)" in markdown
@@ -255,3 +255,28 @@ def test_document_payload_larger_than_single_batch(client):
     assert catalog["total"]==520
     assert [row["id"] for row in catalog["items"]]==list(range(1,521))
     assert "### 520." in client.get("/agent.md").text
+
+def test_public_links_plain_and_safe(client):
+    from public_catalog import plain_link
+    assert plain_link("https://example.test/49", "설문") == "설문: https://example.test/49"
+    assert plain_link("https://example.test/a(b)?x=1&y=2", "설문") == "설문: https://example.test/a%28b%29?x=1&y=2"
+    assert plain_link("javascript:alert(1)", "설문") == "설문: 링크 미확인"
+    assert plain_link("https://user:pass@example.test/path", "설문") == "설문: 링크 미확인"
+    assert plain_link(None, "모집 글") == "모집 글: 링크 미확인"
+    sid=make_survey(client, "https://example.test/source", "link fixture", survey_url="https://example.test/form", deadline="2999-12-31")
+    data=client.get("/event.json").json()
+    row=next(r for r in data["items"] if r["id"]==sid)
+    assert row["detail_url"]==f"http://testserver/surveys/{sid}"
+    doc=client.get("/agent.md").text
+    assert f"- 상세: http://testserver/surveys/{sid} / 설문: https://example.test/form / 모집 글: https://example.test/source" in doc
+    assert "[상세](" not in doc and "[설문](" not in doc and "[모집 글](" not in doc
+
+
+def test_spa_direct_paths_do_not_override_api_or_documents(client):
+    for path in ("/", "/surveys", "/surveys/757", "/surveys/invalid", "/history", "/admin", "/dashboard"):
+        response=client.get(path)
+        assert response.status_code==200 and response.headers["content-type"].startswith("text/html"),path
+    assert client.get("/api/surveys/invalid").status_code==422
+    assert client.get("/api/does-not-exist").status_code==404
+    assert client.get("/agent.md").headers["content-type"].startswith("text/markdown")
+    assert client.get("/event.json").headers["content-type"]=="application/json"

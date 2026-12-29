@@ -102,7 +102,7 @@ systemd unit 원본은 `deploy/systemd/`에 있다. 변경 시 `/etc/systemd/sys
 기존 참여 상태 변경 API는 종료했으며 기록은 현재 브라우저의 localStorage에만 보관된다.
 브라우저 데이터를 삭제하거나 다른 기기·Agent 프로필을 쓰면 공유되지 않는다. 기존 DB의 개인 기록은 운영자에게만 보인다.
 
-운영자 화면은 `/#/admin`, 실제 인증·수집·삭제·지시문 경로는 `/api/admin/*`다. 서버의 환경에 ASCII 아이디와 충분히 긴 비밀번호를 `SURVEY_ADMIN_USERNAME`, `SURVEY_ADMIN_PASSWORD` 이름으로 주입한다. 값이 없으면 관리자 요청은 잠긴다. 운영자 인증은 HTTPS에서만 사용한다. nginx는 Authorization을 그대로 전달하며, 교차 출처 쓰기 요청을 차단한다. Docker 백엔드 포트는 호스트에 공개하지 않고 프런트 nginx를 통해 접근한다. systemd 백엔드는 loopback으로 바인딩한다.
+운영자 화면은 `/admin`, 기존 해시 주소도 새 경로로 이동한다. 실제 인증·수집·삭제·지시문 경로는 `/api/admin/*`다. 서버의 환경에 ASCII 아이디와 충분히 긴 비밀번호를 `SURVEY_ADMIN_USERNAME`, `SURVEY_ADMIN_PASSWORD` 이름으로 주입한다. 값이 없으면 관리자 요청은 잠긴다. 운영자 인증은 HTTPS에서만 사용한다. nginx는 Authorization을 그대로 전달하며, 교차 출처 쓰기 요청을 차단한다. Docker 백엔드 포트는 호스트에 공개하지 않고 프런트 nginx를 통해 접근한다. systemd 백엔드는 loopback으로 바인딩한다.
 
 배포 전에 기존 SQLite 온라인 백업을 만들고 별도 파일에 복원하여 integrity_check 및 주요 건수·기록을 확인한다. 이미지와 백업을 보관하며, 이전 공개 쓰기 API를 노출하는 버전으로 복구할 경우 외부 접근을 먼저 닫는다. 기존 cron/timer와 수집 마운트는 유지한다. 배포 후 비인증 조회, 운영자 인증 실패/성공, 다음 수집 결과의 목록·문서 반영을 확인한다. 실제 운영 인증값은 커밋하지 않는다.
 

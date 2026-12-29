@@ -14,8 +14,22 @@
       .survey-boot-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     </style>
     <script>
+      // Translate old same-origin hash routes before the router and prefetch start.
+      if ((location.pathname === '/' || location.pathname === '/index.html') && location.hash.startsWith('#/')) {
+        try {
+          const legacy = new URL(location.hash.slice(1), location.origin);
+          const allowed = legacy.pathname === '/' || /^\/(?:surveys(?:\/[^/]+)?|history|admin|dashboard)\/?$/.test(legacy.pathname);
+          if (legacy.origin === location.origin && allowed) {
+            history.replaceState(history.state, '', legacy.pathname + (legacy.search || location.search) + legacy.hash);
+          } else {
+            history.replaceState(history.state, '', '/' + location.search);
+          }
+        } catch {
+          history.replaceState(history.state, '', '/' + location.search);
+        }
+      }
       // Only the default listing needs an early request. The query client adopts it once.
-      if (['', '#', '#/', '#/surveys', '#/surveys/', '#/dashboard'].includes(location.hash)) {
+      if (['/', '/surveys', '/surveys/', '/dashboard', '/dashboard/'].includes(location.pathname)) {
         const url = '/api/surveys?search=&scope=recommended&sort=deadline&limit=12&page=1';
         const controller = new AbortController();
         const timer = window.setTimeout(() => controller.abort(), 30000);
