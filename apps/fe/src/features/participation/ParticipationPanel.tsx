@@ -1,12 +1,15 @@
 import type { ParticipationStatus, Survey } from '../../types/api'
+import { useParticipationStore } from '../../stores/participationStore'
 import { useUpdateParticipation } from '../../hooks/useParticipation'
 
 export function ParticipationPanel({ survey }: { survey: Survey }) {
   const mutation = useUpdateParticipation(survey.id)
-  const isCompleted = survey.participation_status === 'COMPLETED'
+  const completedAt = useParticipationStore(state => state.records[survey.id])
+  const isCompleted = Boolean(completedAt)
+  const status = isCompleted ? 'COMPLETED' : 'NOT_STARTED'
 
   const setParticipation = (next: ParticipationStatus) => {
-    if (next === survey.participation_status) return
+    if (next === status) return
     mutation.mutate({ participation_status: next })
   }
 
@@ -15,9 +18,9 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-[var(--text-primary)]">참여 상태</h2>
-          {survey.participation_completed_at && (
+          {completedAt && (
             <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
-              완료 시각: {survey.participation_completed_at}
+              완료 시각: {completedAt}
             </p>
           )}
         </div>
@@ -64,6 +67,7 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
           {(mutation.error as Error).message}
         </p>
       )}
+      <p className="mt-3 text-xs text-[var(--text-muted)]">이 브라우저에만 기록해요. 브라우저 데이터를 삭제하거나 다른 기기에서 접속하면 기록이 공유되지 않아요.</p>
     </section>
   )
 }

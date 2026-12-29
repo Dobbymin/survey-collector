@@ -1,27 +1,10 @@
 import type { SurveyStats } from '../../types/api'
-
-const CARDS: { label: string; key: keyof SurveyStats }[] = [
-  { label: '전체 설문', key: 'total' },
-  { label: '진행중', key: 'open_count' },
-  { label: '마감', key: 'closed_count' },
-  { label: '미참여', key: 'not_started' },
-  { label: '참여 완료', key: 'completed' },
-]
-
+import { useParticipationStore } from '../../stores/participationStore'
 export function StatCards({ stats }: { stats: SurveyStats }) {
-  return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      {CARDS.map(({ label, key }) => (
-        <div
-          key={key}
-          className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4"
-        >
-          <p className="text-xs font-medium text-[var(--text-secondary)]">{label}</p>
-          <p className="mt-2 text-2xl font-semibold tracking-tight tabular-nums text-[var(--text-primary)]">
-            {stats[key]}
-          </p>
-        </div>
-      ))}
-    </div>
-  )
+  const records = useParticipationStore(state => state.records)
+  const completed = stats.valid_ids.filter(id => Boolean(records[id])).length
+  const cards = [['전체 설문', stats.total], ['진행 중', stats.open_count], ['마감', stats.closed_count], ['마감 미정', stats.unknown_deadline_count], ['내 미참여', stats.total - completed], ['내 참여 완료', completed]] as const
+  return <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    {cards.map(([name,count]) => <div key={name} className="rounded-lg border border-[var(--border-subtle)] bg-white p-4"><p className="text-sm text-[var(--text-secondary)]">{name}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{count}</p></div>)}
+  </div>
 }

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
-import { getLocalTodayIso, getProgressStatus, type SurveyListItem } from '../../types/api'
+import { getLocalTodayIso, type SurveyListItem } from '../../types/api'
 import { SafeLink } from '../../components/SafeLink'
+import { useParticipationStore } from '../../stores/participationStore'
 import { useUpdateParticipation } from '../../hooks/useParticipation'
 import { StatusBadge } from '../participation/StatusBadge'
 import { ConditionBadges } from './ConditionBadges'
@@ -14,14 +15,14 @@ function deadlineSummary(deadlineSort: string | null, raw: string | null) {
   return { label: days === 0 ? 'D-Day' : `D-${days}`, detail: date, urgent: days <= 1 }
 }
 
-function extractSourceLabel(sourceUrl: string, sourceAuthor?: string | null): string {
+function extractSourceLabel(sourceUrl: string | null, sourceAuthor?: string | null): string {
   const author = sourceAuthor?.trim()
   if (author) {
     return author.startsWith('@') ? author : `@${author}`
   }
 
   try {
-    return new URL(sourceUrl).hostname.replace(/^www\./, '')
+    return new URL(sourceUrl ?? '').hostname.replace(/^www\./, '')
   } catch {
     return '출처 미상'
   }
@@ -36,16 +37,17 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
   const updateMutation = useUpdateParticipation(survey.id)
 
   const title = survey.title?.trim() || '제목 없는 설문'
-  const progress = getProgressStatus(survey.deadline_sort)
-  const isCompleted = survey.participation_status === 'COMPLETED'
+  const progress = survey.progress
+  const isCompleted = useParticipationStore(state => Boolean(state.records[survey.id]))
+  const status = isCompleted ? 'COMPLETED' : 'NOT_STARTED'
   const sourceLabel = extractSourceLabel(survey.source_url, survey.source_author)
-  const deadline = deadlineSummary(survey.deadline_sort, survey.deadline)
+  const deadline = progress === 'CLOSED' ? {label: '마감', detail: survey.deadline, urgent: false} : deadlineSummary(progress === 'UNKNOWN' ? null : survey.deadline_sort, survey.deadline)
   const reward = rewardLabel(survey)
 
   return (
     <article
       data-survey-id={String(survey.id)}
-      data-status={survey.participation_status}
+      data-status={status}
       data-progress={progress}
       data-deadline={survey.deadline_sort ?? ''}
       data-source={sourceLabel}
@@ -74,7 +76,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
             {title}
           </Link>
           <span className="max-w-full truncate">{sourceLabel}</span>
-          {isCompleted && <StatusBadge status={survey.participation_status} />}
+          {isCompleted && <StatusBadge status={status} />}
           <ConditionBadges survey={survey} />
         </div>
       </div>
@@ -96,7 +98,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
         )}
       </p>
 
-      <div className="col-span-2 flex items-center justify-end gap-2 lg:col-span-1">
+      <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 lg:col-span-1">
         <SafeLink
           url={survey.survey_url}
           aria-label={`설문 열기: ${title}`}
@@ -117,6 +119,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
         >
           {isCompleted ? '미참여로' : '완료 처리'}
         </button>
+        {updateMutation.isError && <p role="alert" className="basis-full text-xs text-red-600">{updateMutation.error.message}</p>}
       </div>
     </article>
   )

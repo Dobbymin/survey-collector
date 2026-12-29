@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --surface-canvas: #fafafa;
+  --surface-canvas: #f7f7f8;
   --surface-primary: #ffffff;
   --surface-sidebar: #f4f4f5;
   --surface-hover: #f4f4f5;
@@ -13,8 +13,8 @@
   --border-subtle: #e4e4e7;
   --border-strong: #d4d4d8;
 
-  --action-primary-bg: #111111;
-  --action-primary-hover: #27272a;
+  --action-primary-bg: #b94700;
+  --action-primary-hover: #973800;
   --action-primary-text: #ffffff;
 }
 
@@ -23,7 +23,7 @@
   body,
   #root {
     height: 100%;
-    overflow: hidden;
+    overflow-x: hidden;
   }
 
   body {
@@ -54,4 +54,8 @@
 }
 @media (forced-colors: active) {
   .survey-filter-select { appearance: auto; background-image: none; padding-right: 12px; }
+}
+
+@layer base {
+  :where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #a23d00; outline-offset: 2px; }
 }

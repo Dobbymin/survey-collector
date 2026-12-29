@@ -17,7 +17,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 6
+    assert body["version"] == 7
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
@@ -26,21 +26,10 @@ def test_agent_instructions_shape(client):
 def test_agent_instructions_steps_cover_full_procedure(client):
     steps = client.get("/api/agent-instructions").json()["steps"]
     assert [s["n"] for s in steps] == [1, 2, 3, 4, 5]
-    actions = [s["action"] for s in steps]
-    assert actions == [
-        "설문 목록 이동",
-        "필터 및 마감일순 정렬",
-        "조건 확인 및 설문 진행",
-        "제출 확인 및 참여 완료 표시",
-        "순차 처리 및 결과 보고",
-    ]
     joined = " ".join(s["detail"] for s in steps)
-    assert "설문 목록" in joined
-    assert "마감일순" in joined
-    assert "참여 완료" in joined
-    assert "GET /api/" not in joined
+    for required in ("자격", "CAPTCHA", "승인", "참여 완료", "재제출"):
+        assert required in joined
     assert "PATCH /api/" not in joined
-    assert "pickle_instruction" not in joined
 
 
 def test_agent_instructions_rules_match_participation_statuses(client):
@@ -49,7 +38,7 @@ def test_agent_instructions_rules_match_participation_statuses(client):
     assert set(body["skip_statuses"]) == {"COMPLETED"}
     do_text = " ".join(body["rules"]["do"])
     dont = " ".join(body["rules"]["dont"])
-    assert "마감일순" in do_text
+    assert "승인" in do_text
     assert "참여 완료" in dont
     assert "허위 개인정보를 입력하지 않는다" in dont
 
@@ -62,9 +51,9 @@ def test_list_response_shape(client):
     assert set(body.keys()) == {"items", "total", "page", "limit"}
     item = body["items"][0]
     for key in ("id", "source_url", "title", "description", "survey_url",
-                "deadline", "collected_at", "status", "participation_status"):
+                "deadline", "collected_at", "progress"):
         assert key in item
-    assert item["participation_status"] == "NOT_STARTED"
+    assert "participation_status" not in item
 
 
 def test_list_search(client):
@@ -75,19 +64,12 @@ def test_list_search(client):
     assert client.get("/api/surveys", params={"search": "없는검색어"}).json()["total"] == 0
 
 
-def test_list_filter_status(client):
-    id1 = make_survey(client, "https://x.com/s/1", "설문 A")
-    make_survey(client, "https://x.com/s/2", "설문 B")
-    res = client.patch(f"/api/surveys/{id1}/status", json={"participation_status": "IN_PROGRESS"})
-    assert res.status_code == 200
-
-    filtered = client.get("/api/surveys", params={"status": "IN_PROGRESS"}).json()
-    assert filtered["total"] == 1
-    assert filtered["items"][0]["id"] == id1
-
-
-def test_list_filter_invalid_status(client):
-    assert client.get("/api/surveys", params={"status": "HACKED"}).status_code == 422
+def test_list_never_filters_by_private_status(client):
+    first = make_survey(client, "https://example.test/post/1", "설문 A")
+    make_survey(client, "https://example.test/post/2", "설문 B")
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        conn.execute("UPDATE surveys SET participation_status='COMPLETED' WHERE id=?", (first,))
+    assert client.get("/api/surveys", params={"status":"COMPLETED"}).json()["total"] == 2
 
 
 def test_list_sort_deadline_nulls_last(client):
@@ -110,7 +92,7 @@ def test_get_survey_detail(client):
     body = client.get("/api/surveys/1").json()
     assert body["title"] == "설문 A"
     assert body["survey_url"] == "https://forms.gle/x"
-    assert body["participation_notes"] is None
+    assert "participation_notes" not in body
 
 
 def test_get_survey_404(client):
@@ -119,174 +101,28 @@ def test_get_survey_404(client):
 
 def test_delete_survey(client):
     sid = make_survey(client, "https://x.com/s/del1", "삭제 대상")
-    res = client.delete(f"/api/surveys/{sid}")
+    res = client.delete(f"/api/admin/surveys/{sid}")
     assert res.status_code == 200
     assert res.json() == {"deleted": True, "id": sid}
     assert client.get(f"/api/surveys/{sid}").status_code == 404
-    assert client.delete(f"/api/surveys/{sid}").status_code == 404
+    assert client.delete(f"/api/admin/surveys/{sid}").status_code == 404
 
 
-def test_patch_status_in_progress(client):
-    survey_id = make_survey(client, "https://x.com/s/1", "설문 A")
-    res = client.patch(
-        f"/api/surveys/{survey_id}/status",
-        json={"participation_status": "IN_PROGRESS"},
-    )
-    body = res.json()
-    assert res.status_code == 200
-    assert body["participation_status"] == "IN_PROGRESS"
-    assert body["participation_started_at"] is not None
-    assert body["updated_at"] is not None
-
-
-def test_patch_status_completed(client):
-    survey_id = make_survey(client, "https://x.com/s/1", "설문 A")
-    body = client.patch(
-        f"/api/surveys/{survey_id}/status",
-        json={"participation_status": "COMPLETED", "participation_notes": "제출 확인함"},
-    ).json()
-    assert body["participation_completed_at"] is not None
-    assert body["participation_notes"] == "제출 확인함"
-
-
-def test_patch_status_invalid_value(client):
-    survey_id = make_survey(client, "https://x.com/s/1", "설문 A")
-    res = client.patch(
-        f"/api/surveys/{survey_id}/status",
-        json={"participation_status": "DONE"},
-    )
-    assert res.status_code == 422
-
-
-def test_patch_requires_status_or_notes(client):
-    survey_id = make_survey(client, "https://x.com/s/1", "설문 A")
-    assert client.patch(f"/api/surveys/{survey_id}/status", json={}).status_code == 422
-
-
-def test_patch_notes_only_keeps_status(client):
-    survey_id = make_survey(client, "https://x.com/s/1", "설문 A")
-    body = client.patch(
-        f"/api/surveys/{survey_id}/status",
-        json={"participation_notes": "Pickle에게 전달함"},
-    ).json()
-    assert body["participation_status"] == "NOT_STARTED"
-    assert body["participation_notes"] == "Pickle에게 전달함"
-
-
-def test_patch_missing_survey(client):
-    res = client.patch("/api/surveys/999/status", json={"participation_status": "FAILED"})
-    assert res.status_code == 404
-
-
-def test_stats_counts_and_legacy_keys(client):
-    id1 = make_survey(client, "https://x.com/s/1", "설문 A")
-    make_survey(client, "https://x.com/s/2", "설문 B")
-    make_survey(client, "https://x.com/s/3", "설문 C")
-    client.patch(f"/api/surveys/{id1}/status", json={"participation_status": "COMPLETED"})
-
-    body = client.get("/api/stats").json()
-    assert body["total"] == 3
-    assert body["active"] == 3  # 레거시 status 컬럼 집계
-    assert body["completed"] == 1
-    assert body["not_started"] == 2
-    assert body["in_progress"] == 0
-    assert body["ineligible"] == 0
-    assert body["expired"] == 0
-    assert body["failed"] == 0
-    assert body["open_count"] == 0
-    assert body["closed_count"] == 0
-    assert body["unknown_deadline_count"] == 3
+def test_old_public_status_cannot_overwrite_legacy_record(client):
+    survey_id = make_survey(client, "https://example.test/post/1", "설문 A")
+    with sqlite3.connect(collect.DB_PATH) as conn:
+        conn.execute("UPDATE surveys SET participation_status='COMPLETED', participation_notes='legacy private note', participation_started_at='2026-01-01', participation_completed_at='2026-01-02', updated_at='2026-01-03' WHERE id=?", (survey_id,))
+    before = client.get(f"/api/admin/surveys/{survey_id}").json()
+    for value in ("NOT_STARTED", "IN_PROGRESS", "COMPLETED", "INELIGIBLE", "EXPIRED", "FAILED", "DONE"):
+        assert client.patch(f"/api/surveys/{survey_id}/status", json={"participation_status": value, "participation_notes":"changed"}).status_code == 410
+    assert client.get(f"/api/admin/surveys/{survey_id}").json() == before
+    assert "participation_notes" not in client.get(f"/api/surveys/{survey_id}").json()
+    stats = client.get("/api/stats").json()
+    assert stats == {"total":1, "valid_ids":[survey_id], "open_count":0, "closed_count":0, "unknown_deadline_count":1}
 
 
 def test_instruction_404_without_hermes_call(client):
-    assert client.post("/api/surveys/999/instruction").status_code == 404
-
-
-# --- 참여 상태 전환·시간 기록 정책 ---
-# 정책:
-# - started_at: 최초 IN_PROGRESS 진입 시각(영구 유지)
-# - completed_at: COMPLETED (재)진입 시각, COMPLETED 이탈 시 NULL
-# - updated_at: 실제 변경이 있을 때만 갱신, 동일 값 재요청은 no-op
-def patch_status(client, survey_id, **payload):
-    return client.patch(f"/api/surveys/{survey_id}/status", json=payload)
-
-
-def test_not_started_to_in_progress_records_started_at(client):
-    survey_id = make_survey(client, "https://x.com/s/10", "설문 전환1")
-    body = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    assert body["participation_started_at"] is not None
-    assert body["participation_completed_at"] is None
-
-
-def test_in_progress_to_completed_records_completed_at(client):
-    survey_id = make_survey(client, "https://x.com/s/11", "설문 전환2")
-    started = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    completed = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    assert completed["participation_completed_at"] is not None
-    # started_at은 최초 진입 시각 유지
-    assert completed["participation_started_at"] == started["participation_started_at"]
-
-
-def test_leaving_completed_clears_completed_at(client):
-    survey_id = make_survey(client, "https://x.com/s/12", "설문 전환3")
-    patch_status(client, survey_id, participation_status="COMPLETED")
-    body = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    assert body["participation_completed_at"] is None
-    assert body["participation_started_at"] is not None
-
-
-def test_other_to_completed_sets_completed_at(client):
-    survey_id = make_survey(client, "https://x.com/s/13", "설문 전환4")
-    patch_status(client, survey_id, participation_status="FAILED")
-    body = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    assert body["participation_completed_at"] is not None
-
-
-def test_reentering_completed_refreshes_completed_at(client):
-    import time
-
-    survey_id = make_survey(client, "https://x.com/s/14", "설문 전환5")
-    first = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    patch_status(client, survey_id, participation_status="EXPIRED")
-    time.sleep(1.1)  # CURRENT_TIMESTAMP 초 단위 해상도
-    second = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    assert second["participation_completed_at"] != first["participation_completed_at"]
-
-
-def test_same_status_request_is_noop(client):
-    import time
-
-    survey_id = make_survey(client, "https://x.com/s/15", "설문 전환6")
-    first = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    time.sleep(1.1)
-    second = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    assert second["participation_started_at"] == first["participation_started_at"]
-    assert second["updated_at"] == first["updated_at"]
-
-
-def test_same_completed_request_preserves_completed_at(client):
-    import time
-
-    survey_id = make_survey(client, "https://x.com/s/16", "설문 전환7")
-    first = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    time.sleep(1.1)
-    second = patch_status(client, survey_id, participation_status="COMPLETED").json()
-    assert second["participation_completed_at"] == first["participation_completed_at"]
-    assert second["updated_at"] == first["updated_at"]
-
-
-def test_notes_only_keeps_status_and_participation_times(client):
-    import time
-
-    survey_id = make_survey(client, "https://x.com/s/17", "설문 전환8")
-    started = patch_status(client, survey_id, participation_status="IN_PROGRESS").json()
-    time.sleep(1.1)
-    body = patch_status(client, survey_id, participation_notes="메모 수정").json()
-    assert body["participation_status"] == "IN_PROGRESS"
-    assert body["participation_started_at"] == started["participation_started_at"]
-    assert body["participation_completed_at"] is None
-    # 내용이 바뀌었으므로 레코드 수정 시각(updated_at)은 갱신된다
-    assert body["updated_at"] != started["updated_at"]
+    assert client.post("/api/admin/surveys/999/instruction").status_code == 404
 
 
 # --- Hermes 지시문 생성 실패 모드: 기존 지시문·DB 데이터 유지 검증 ---
@@ -299,7 +135,7 @@ def seed_instruction(client, survey_id):
 
 
 def get_row(client, survey_id):
-    return client.get(f"/api/surveys/{survey_id}").json()
+    return client.get(f"/api/admin/surveys/{survey_id}").json()
 
 
 def test_instruction_runtime_failure_preserves_existing(client, monkeypatch):
@@ -310,7 +146,7 @@ def test_instruction_runtime_failure_preserves_existing(client, monkeypatch):
         raise RuntimeError("hermes exploded")
 
     monkeypatch.setattr(main, "generate_pickle_instruction", boom)
-    res = client.post(f"/api/surveys/{survey_id}/instruction")
+    res = client.post(f"/api/admin/surveys/{survey_id}/instruction")
     assert res.status_code == 502
     body = get_row(client, survey_id)
     assert body["pickle_instruction"] == "기존 지시문"
@@ -327,7 +163,7 @@ def test_instruction_timeout_preserves_existing(client, monkeypatch):
         raise subprocess.TimeoutExpired(cmd="hermes", timeout=180)
 
     monkeypatch.setattr(main, "generate_pickle_instruction", slow)
-    res = client.post(f"/api/surveys/{survey_id}/instruction")
+    res = client.post(f"/api/admin/surveys/{survey_id}/instruction")
     assert res.status_code == 504
     body = get_row(client, survey_id)
     assert body["pickle_instruction"] == "기존 지시문"
@@ -338,7 +174,7 @@ def test_instruction_empty_output_preserves_existing(client, monkeypatch):
     survey_id = make_survey(client, "https://x.com/s/22", "설문 실패3")
     seed_instruction(client, survey_id)
     monkeypatch.setattr(main, "generate_pickle_instruction", lambda survey: "")
-    res = client.post(f"/api/surveys/{survey_id}/instruction")
+    res = client.post(f"/api/admin/surveys/{survey_id}/instruction")
     assert res.status_code == 502
     body = get_row(client, survey_id)
     assert body["pickle_instruction"] == "기존 지시문"
@@ -360,7 +196,7 @@ def test_instruction_hermes_missing_executes_real_failure_path(client, monkeypat
         return real_run(*args, env=env, **kwargs)
 
     monkeypatch.setattr(collect.subprocess, "run", run_without_hermes)
-    res = client.post(f"/api/surveys/{survey_id}/instruction")
+    res = client.post(f"/api/admin/surveys/{survey_id}/instruction")
     assert res.status_code == 502
     body = get_row(client, survey_id)
     assert body["pickle_instruction"] == "기존 지시문"
@@ -374,7 +210,7 @@ def test_collect_invalid_json_returns_502_and_saves_nothing(client, monkeypatch)
 
     monkeypatch.setattr(collect.subprocess, "run", fake_run)
     res = client.post(
-        "/api/collect",
+        "/api/admin/collect",
         json={"source_url": "https://x.com/s/30", "source_text": "본문"},
     )
     assert res.status_code == 502
@@ -389,7 +225,7 @@ def test_collect_timeout_returns_504_and_saves_nothing(client, monkeypatch):
 
     monkeypatch.setattr(collect.subprocess, "run", slow_run)
     res = client.post(
-        "/api/collect",
+        "/api/admin/collect",
         json={"source_url": "https://x.com/s/31", "source_text": "본문"},
     )
     assert res.status_code == 504
@@ -767,10 +603,7 @@ def test_open_filter_excludes_expired_but_keeps_unknown_deadline(client):
 
 def _make_progress_surveys(client):
     for n, deadline in enumerate(("2000-01-02", None, "2999-01-01", "2000-01-01"), start=1):
-        sid = make_survey(client, f"https://x.com/p/{n}", f"p{n}")
-        with sqlite3.connect(main.DB_PATH) as conn:
-            conn.execute("UPDATE surveys SET deadline_sort = ? WHERE source_url = ?",
-                         (deadline, f"https://x.com/p/{n}"))
+        make_survey(client, f"https://x.com/p/{n}", f"p{n}", deadline=deadline)
 
 
 def test_deadline_sort_puts_expired_after_open_and_unknown(client):
@@ -799,21 +632,8 @@ def test_open_filter_with_invalid_combination_still_works(client):
     assert client.get("/api/surveys", params={"search": "검색용", "open": "false"}).json()["total"] == 1
 
 
-def test_timestamps_use_localtime(client):
-    from datetime import datetime
-
-    survey_id = make_survey(client, "https://x.com/s/tz1", "시간대 확인")
-    patch_status(client, survey_id, participation_status="IN_PROGRESS")
-    body = patch_status(client, survey_id, participation_status="COMPLETED").json()
-
-    now_local = datetime.now()
-    for field in (
-        "collected_at",
-        "updated_at",
-        "participation_started_at",
-        "participation_completed_at",
-    ):
-        val = body[field]
-        assert val is not None, f"{field} should not be None"
-        parsed = datetime.strptime(val, "%Y-%m-%d %H:%M:%S")
-        assert abs((now_local - parsed).total_seconds()) < 60, f"{field}={val} vs {now_local}"
+def test_collection_timestamps_remain_available(client):
+    survey_id = make_survey(client, "https://example.test/time/1", "시각")
+    row = client.get(f"/api/surveys/{survey_id}").json()
+    assert row["collected_at"]
+    assert "participation_completed_at" not in row

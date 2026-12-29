@@ -13,11 +13,13 @@ server {
     server_name example.com;
 
     location / {
+        # /api/admin/*는 백엔드가 Basic 인증을 확인한다. HTTPS에서만 사용한다.
         # 교차 출처 쓰기 요청 차단
         if ($survey_cross_origin_write) { return 403; }
 
         proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
+        proxy_set_header Authorization $http_authorization;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;

@@ -1,62 +1,32 @@
+import { useState } from 'react'
 import { useAgentInstructions } from '../../hooks/useAgentInstructions'
 import { QueryError } from '../../components/QueryState'
-import { AgentInstructionsSkeleton } from '../../components/Skeleton'
 
-export function AgentInstructions() {
-  const { data, isPending, isError, error, refetch } = useAgentInstructions()
-
-  if (isPending) return <AgentInstructionsSkeleton />
-  if (isError || !data)
-    return (
-      <QueryError
-        message="AI Agent 지침을 불러오지 못했습니다."
-        detail={(error as Error | undefined)?.message}
-        onRetry={() => void refetch()}
-      />
-    )
-
-  return (
-    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold tracking-tight text-[var(--text-primary)]">
-          AI Agent 작업 프롬프트
-        </h2>
-        <span className="inline-block shrink-0 select-none rounded bg-zinc-100 px-2 py-1 text-xs font-medium text-[var(--text-secondary)]">
-          {data.audience}
-        </span>
+export function AgentInstructions({ soon = false }: { soon?: boolean }) {
+  const { data, isPending, isError, refetch } = useAgentInstructions()
+  const [copied, setCopied] = useState<'idle' | 'success' | 'error'>('idle')
+  const [expanded, setExpanded] = useState(false)
+  const prompt = soon ? data?.soon_request : data?.request
+  async function copy() {
+    if (!prompt) return
+    try { await navigator.clipboard.writeText(prompt); setCopied('success') }
+    catch { setCopied('error'); setExpanded(true) }
+  }
+  return <section className="rounded-xl border border-[var(--border-subtle)] bg-white p-4 space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="font-semibold text-base">AI에게 설문 참여 맡기기</h2>
+      <a className="text-sm underline" href="/agent.md" target="_blank" rel="noopener noreferrer">설문 안내 문서</a>
+    </div>
+    {isPending && <p role="status">요청문을 불러오는 중이에요.</p>}
+    {isError && <QueryError message="요청문을 불러오지 못했어요." onRetry={() => void refetch()} />}
+    {prompt && <>
+      <p className={`break-words text-sm leading-relaxed ${expanded ? '' : 'line-clamp-3'}`}>{prompt}</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => void copy()} className="rounded-lg bg-[var(--action-primary-bg)] text-white px-4 py-2 text-sm font-medium">요청문 복사</button>
+        <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="rounded-lg border px-3 py-2 text-sm">{expanded ? '접기' : '전문 보기'}</button>
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-[var(--text-secondary)]">{data.summary}</p>
-
-      <ol className="mt-4 space-y-2">
-        {data.steps.map((step) => (
-          <li key={step.n} className="text-sm text-[var(--text-primary)]">
-            <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded bg-zinc-100 text-xs font-semibold tabular-nums text-[var(--text-primary)]">
-              {step.n}
-            </span>
-            <span className="font-medium">{step.action}</span>
-            <span className="ml-1 text-[var(--text-secondary)]">— {step.detail}</span>
-          </li>
-        ))}
-      </ol>
-
-      <div className="mt-4 grid gap-4 border-t border-[var(--border-subtle)] pt-4 text-sm sm:grid-cols-2">
-        <div>
-          <p className="text-xs font-semibold text-emerald-700">해야 할 것</p>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-[var(--text-secondary)]">
-            {data.rules.do.map((rule) => (
-              <li key={rule}>{rule}</li>
-            ))}
-          </ul>
-        </div>
-        <div>
-          <p className="text-xs font-semibold text-red-700">하지 말 것</p>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs text-[var(--text-secondary)]">
-            {data.rules.dont.map((rule) => (
-              <li key={rule}>{rule}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </section>
-  )
+      {copied === 'success' && <p role="status" className="text-sm">복사했어요. 사용 중인 AI에 붙여넣으세요.</p>}
+      {copied === 'error' && <p role="alert" className="text-sm text-red-700">복사하지 못했어요. 위 요청문을 직접 선택해 복사하세요.</p>}
+    </>}
+  </section>
 }

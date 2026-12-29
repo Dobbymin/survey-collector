@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { Survey } from '../../types/api'
+import type { AdminSurvey } from '../../types/api'
 import { useGenerateInstruction } from '../../hooks/useParticipation'
 
-export function InstructionPanel({ survey }: { survey: Survey }) {
+export function InstructionPanel({ survey }: { survey: AdminSurvey }) {
   const [copied, setCopied] = useState(false)
   const mutation = useGenerateInstruction(survey.id)
   const instruction = survey.pickle_instruction
