@@ -1,3 +1,4 @@
+import { PendingLabel } from '../../components/Skeleton'
 import { segment } from '../../components/design'
 import type { ParticipationStatus, Survey } from '../../types/api'
 import { useParticipationStore } from '../../stores/participationStore'
@@ -15,7 +16,7 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
   }
 
   return (
-    <section className="survey-surface p-4 md:p-6">
+    <section className="survey-surface p-4 md:p-6" aria-busy={mutation.isPending}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="survey-section-title">참여 상태</h2>
@@ -37,7 +38,7 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
             aria-pressed={!isCompleted}
             className={segment}
           >
-            미참여
+            <PendingLabel pending={mutation.isPending} label="미참여" waiting="참여 상태 저장 중이에요." />
           </button>
           <button
             type="button"
@@ -46,15 +47,10 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
             aria-pressed={isCompleted}
             className={segment}
           >
-            참여 완료
+            <PendingLabel pending={mutation.isPending} label="참여 완료" waiting="참여 상태 저장 중이에요." />
           </button>
         </div>
       </div>
-      {mutation.isPending && (
-        <p role="status" className="mt-2 text-xs text-[var(--text-secondary)]">
-          저장 중...
-        </p>
-      )}
       {mutation.isError && (
         <p role="alert" className="mt-2 text-xs text-[var(--seed-color-fg-critical-contrast)]">
           {(mutation.error as Error).message}

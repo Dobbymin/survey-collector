@@ -1,3 +1,4 @@
+import { SkeletonStatus, SkeletonLines } from './Skeleton'
 interface QueryStateProps {
   message: string
   detail?: string
@@ -26,15 +27,7 @@ export function QueryError({ message, detail, onRetry }: QueryStateProps) {
 }
 
 export function Loading({ message }: { message: string }) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="survey-surface p-8 text-center text-sm text-[var(--text-secondary)]"
-    >
-      {message}
-    </div>
-  )
+  return <SkeletonStatus message={message} className="survey-surface p-4"><SkeletonLines /></SkeletonStatus>
 }
 
 export function Empty({ message }: { message: string }) {

@@ -4,9 +4,32 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Survey Collector</title>
+    <style>
+      .survey-boot {max-width:896px;margin:0 auto;padding:16px 24px;box-sizing:border-box}
+      .survey-boot-bar {display:block;background:#f3f4f5;border-radius:8px}
+      .survey-boot-header {height:48px;display:flex;align-items:center;gap:24px;border-bottom:1px solid #eeeff1}
+      .survey-boot-main {padding-top:32px;display:grid;gap:16px}
+      .survey-boot-row {display:grid;gap:8px;border-bottom:1px solid #eeeff1;padding-block:16px}
+      @media(max-width:639px){.survey-boot{padding:8px 16px}.survey-boot-header{height:84px;align-items:flex-start;padding-top:8px}.survey-boot-main{padding-top:24px}}
+      .survey-boot-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    </style>
+    <script>
+      // A failed module fetch is not an endlessly loading app.
+      document.addEventListener('error', function(event) {
+        if (!(event.target instanceof HTMLScriptElement) || event.target.type !== 'module') return;
+        function showBootError() {
+          var loading = document.querySelector('#root .survey-boot');
+          var error = document.getElementById('survey-boot-error');
+          if (loading && error) { loading.hidden = true; error.hidden = false; }
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', showBootError, {once:true});
+        else showBootError();
+      }, true);
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div class="survey-boot" role="status" data-loading-skeleton><span class="survey-boot-sr">앱을 불러오는 중이에요.</span><div aria-hidden="true"><div class="survey-boot-header"><span class="survey-boot-bar" style="width:110px;height:22px"></span><span class="survey-boot-bar" style="width:70px;height:18px"></span></div><div class="survey-boot-main"><span class="survey-boot-bar" style="width:150px;height:28px"></span><span class="survey-boot-bar" style="width:min(386px,100%);height:42px"></span><span class="survey-boot-bar" style="height:162px"></span><span class="survey-boot-bar" style="height:48px"></span><div class="survey-boot-row"><span class="survey-boot-bar" style="width:65%;height:18px"></span><span class="survey-boot-bar" style="width:45%;height:15px"></span></div><div class="survey-boot-row"><span class="survey-boot-bar" style="width:65%;height:18px"></span><span class="survey-boot-bar" style="width:45%;height:15px"></span></div></div></div></div><div id="survey-boot-error" hidden role="alert" class="survey-boot">화면을 불러오지 못했어요. 새로고침해 주세요.</div></div>
+    <noscript><style>.survey-boot[role="status"]{display:none}</style>이 사이트를 이용하려면 JavaScript를 켜 주세요.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

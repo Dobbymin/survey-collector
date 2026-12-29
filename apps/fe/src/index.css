@@ -149,3 +149,33 @@
   .survey-nav-link.is-current { color:var(--text-primary); }
   .survey-document-link { color:var(--seed-color-palette-carrot-900); }
 }
+
+
+/* Shared dimensions between actual content and loading placeholders. */
+:root { --survey-action-height:40px; --survey-row-reserved:108px; --survey-history-reserved:124px; }
+.survey-skeleton-block.seed-skeleton { display:block; flex:none; max-width:100%; }
+.survey-skeleton-block.seed-skeleton::after { animation-name:survey-skeleton-slide; background-size:200% 100%; }
+@keyframes survey-skeleton-slide { from { background-position:100% 0; } to { background-position:-100% 0; } }
+.survey-skeleton-lines { display:grid; grid-auto-rows:var(--seed-line-height-t5); align-items:center; }
+.survey-agent-preview { min-block-size:calc(var(--seed-line-height-t5) * 3); }
+.survey-agent-actions { margin-block-start:var(--seed-dimension-x3); }
+.survey-agent-panel .survey-agent-actions { margin-block-start:0; }
+.survey-agent-panel [data-loading-skeleton] > div[aria-hidden="true"] > .survey-agent-actions { margin-top:var(--seed-dimension-x3); }
+.survey-count-slot { min-block-size:var(--seed-line-height-t3); min-inline-size:112px; text-align:end; }
+.survey-pending-label { display:inline-grid; grid-template-columns:1fr; grid-template-rows:1fr; align-items:center; min-width:0; }
+.survey-pending-label > .invisible, .survey-pending-label > .survey-pending-bar { grid-area:1/1; }
+.survey-pending-label > .survey-pending-bar { background:var(--seed-color-palette-gray-500); }
+.survey-refresh-indicator { position:absolute; right:0; top:0; display:flex; align-items:center; height:var(--survey-action-height); pointer-events:none; }
+.survey-history-list { display:grid; gap:var(--seed-dimension-x4); }
+.survey-history-list > div[aria-hidden="true"] { display:grid; gap:var(--seed-dimension-x4); }
+.survey-history-slot { min-height:var(--survey-history-reserved); position:relative; }
+.survey-row.survey-row-skeleton { min-height:var(--survey-row-reserved); }
+.survey-history-slot > .survey-row, .survey-history-slot .survey-row.survey-row-skeleton, .survey-history-list .survey-row.survey-row-skeleton { min-height:var(--survey-history-reserved); }
+.survey-reward-skeleton { margin-block:3px; }
+.survey-admin-row-skeleton { min-height:46px; }
+.survey-collect-result { min-height:calc(var(--seed-line-height-t4) * 2); }
+.survey-instruction-preview { min-height:calc(var(--seed-line-height-t5) * 3); }
+@media(max-width:639px) {
+  :root { --survey-action-height:44px; --survey-row-reserved:200px; --survey-history-reserved:224px; }
+}
+@media(prefers-reduced-motion:reduce) { .survey-skeleton-block.seed-skeleton::after { animation:none!important; } }

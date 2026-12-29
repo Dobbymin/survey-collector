@@ -1,3 +1,4 @@
+import { PendingLabel } from '../../components/Skeleton'
 import { rowSlots, compactAction, compactOutlineAction } from '../../components/design'
 import { Link } from 'react-router-dom'
 import { getLocalTodayIso, type SurveyListItem } from '../../types/api'
@@ -118,7 +119,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
           aria-label={isCompleted ? `미참여로 변경: ${title}` : `참여 완료로 표시: ${title}`}
           className={compactOutlineAction}
         >
-          {isCompleted ? '미참여로' : '완료 처리'}
+          <PendingLabel pending={updateMutation.isPending} label={isCompleted ? '미참여로' : '완료 처리'} waiting="참여 상태 저장 중이에요." />
         </button>
         {updateMutation.isError && <p role="alert" className="basis-full text-xs text-red-600">{updateMutation.error.message}</p>}
       </div>
