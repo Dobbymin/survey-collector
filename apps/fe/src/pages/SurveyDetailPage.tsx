@@ -1,9 +1,9 @@
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useSurvey } from '../hooks/useSurveys'
-import { useDeleteSurvey } from '../hooks/useParticipation'
+import { useParticipationStore } from '../stores/participationStore'
 import { SafeLink } from '../components/SafeLink'
 import { CopyLinkButton } from '../features/surveys/CopyLinkButton'
-import { ProgressBadge, StatusBadge } from '../features/participation/StatusBadge'
+import { StatusBadge } from '../features/participation/StatusBadge'
 import { ParticipationPanel } from '../features/participation/ParticipationPanel'
 import { ParticipationConditions } from '../features/participation/ParticipationConditions'
 import { QueryError } from '../components/QueryState'
@@ -11,10 +11,10 @@ import { SurveyDetailSkeleton } from '../components/Skeleton'
 
 export function SurveyDetailPage() {
   const params = useParams()
-  const navigate = useNavigate()
   const surveyId = Number(params.id)
   const { data: survey, isPending, isError, error, refetch } = useSurvey(surveyId)
-  const deleteMutation = useDeleteSurvey()
+  const completed = useParticipationStore(state => Boolean(state.records[surveyId]))
+  const status = completed ? 'COMPLETED' : 'NOT_STARTED'
 
   if (Number.isNaN(surveyId) || surveyId <= 0) {
     return <QueryError message="잘못된 설문 주소입니다." />
@@ -34,7 +34,7 @@ export function SurveyDetailPage() {
   return (
     <article
       data-survey-id={String(survey.id)}
-      data-status={survey.participation_status}
+      data-status={status}
       data-deadline={survey.deadline_sort ?? ''}
       className="space-y-4"
     >
@@ -53,8 +53,8 @@ export function SurveyDetailPage() {
             {title}
           </h1>
           <div className="flex shrink-0 items-center gap-2">
-            <ProgressBadge deadlineSort={survey.deadline_sort} />
-            <StatusBadge status={survey.participation_status} />
+            <span className="rounded px-2 py-1 text-xs bg-[var(--surface-hover)]">{{OPEN: '진행 중', CLOSED: '마감', UNKNOWN: '마감 미정'}[survey.progress]}</span>
+            <StatusBadge status={status} />
           </div>
         </div>
         {survey.description && (
@@ -73,13 +73,9 @@ export function SurveyDetailPage() {
             <dt className="w-16 shrink-0">수집일</dt>
             <dd className="tabular-nums text-[var(--text-secondary)]">{survey.collected_at}</dd>
           </div>
-          {survey.updated_at && (
-            <div className="flex gap-2">
-              <dt className="w-16 shrink-0">최근 수정</dt>
-              <dd className="tabular-nums text-[var(--text-secondary)]">{survey.updated_at}</dd>
-            </div>
-          )}
+
         </dl>
+        {!survey.survey_url && <p className="mt-3 text-sm text-[var(--text-secondary)]">설문 주소가 확인되지 않았어요. 원본 게시물에서 확인해 주세요.</p>}
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <SafeLink
             url={survey.survey_url}
@@ -95,38 +91,20 @@ export function SurveyDetailPage() {
           >
             원본 게시물
           </SafeLink>
-          <CopyLinkButton
+          {(survey.survey_url || survey.source_url) && <CopyLinkButton
             key={survey.id}
-            url={survey.survey_url || survey.source_url}
+            url={survey.survey_url || survey.source_url || ''}
             label={`설문 링크 복사: ${title}`}
             className="inline-flex cursor-pointer items-center rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (!window.confirm('이 설문을 목록에서 삭제할까요?')) return
-              deleteMutation.mutate(survey.id, { onSuccess: () => navigate('/surveys') })
-            }}
-            disabled={deleteMutation.isPending}
-            aria-label={`설문 삭제: ${title}`}
-            className="ml-auto inline-flex cursor-pointer items-center rounded-md border border-red-200 bg-white px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-          >
-            삭제
-          </button>
+          />}
+
         </div>
       </header>
 
       <ParticipationConditions survey={survey} />
       <ParticipationPanel survey={survey} />
 
-      {survey.source_text && (
-        <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">원본 게시물</h2>
-          <pre className="mt-3 whitespace-pre-wrap rounded-md border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-4 text-sm leading-relaxed text-[var(--text-secondary)]">
-            {survey.source_text}
-          </pre>
-        </section>
-      )}
+
     </article>
   )
 }

@@ -12,6 +12,8 @@ from migrate_db import migrate_db
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
+    monkeypatch.setenv("SURVEY_ADMIN_USERNAME", "fixture-admin")
+    monkeypatch.setenv("SURVEY_ADMIN_PASSWORD", "fixture-password")
     db_path = tmp_path / "test_surveys.db"
     monkeypatch.setattr(collect, "DB_PATH", db_path)
     monkeypatch.setattr(main, "DB_PATH", db_path)
@@ -21,6 +23,7 @@ def client(tmp_path, monkeypatch):
         migrate_db(conn)
 
     with TestClient(main.app) as test_client:
+        test_client.auth = ("fixture-admin", "fixture-password")
         yield test_client
 
 

@@ -7,6 +7,8 @@ services:
     restart: unless-stopped
     environment:
       SURVEY_DATA_DIR: /app/data
+      SURVEY_ADMIN_USERNAME: ${SURVEY_ADMIN_USERNAME:-}
+      SURVEY_ADMIN_PASSWORD: ${SURVEY_ADMIN_PASSWORD:-}
       HOME: /root
       TZ: Asia/Seoul
     volumes:

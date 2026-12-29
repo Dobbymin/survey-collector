@@ -7,7 +7,7 @@ const STATUS_TABS: Array<{ value: ParticipationStatus | ''; label: string }> = [
   { value: 'COMPLETED', label: '참여 완료' },
 ]
 
-export function SurveyFilters() {
+export function SurveyFilters({ showConditions = true }: { showConditions?: boolean }) {
   const search = useUiStore((state) => state.search)
   const setSearch = useUiStore((state) => state.setSearch)
   const statusFilter = useUiStore((state) => state.statusFilter)
@@ -56,6 +56,7 @@ export function SurveyFilters() {
           aria-label="설문 제목 또는 내용 검색"
           className="min-w-48 flex-1 rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
         />
+        {showConditions && <>
         <select
           value={progressFilter}
           onChange={(event) => setProgressFilter(event.target.value as ProgressFilter)}
@@ -65,7 +66,6 @@ export function SurveyFilters() {
           <option value="ACTIVE">마감 제외</option>
           <option value="">전체 진행상태</option>
           <option value="OPEN">진행중</option>
-          <option value="CLOSED">마감</option>
           <option value="UNKNOWN">마감 미정</option>
         </select>
         <select
@@ -79,6 +79,7 @@ export function SurveyFilters() {
           <option value="true">로그인 필요</option>
           <option value="unknown">로그인 미확인</option>
         </select>
+        </>}
         <select
           value={sort}
           onChange={(event) => setSort(event.target.value as SurveySort)}

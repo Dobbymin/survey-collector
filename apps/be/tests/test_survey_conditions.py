@@ -87,7 +87,7 @@ def test_short_url_is_resolved_before_dedup(client, monkeypatch):
 def test_api_collect_duplicate_returns_409(client, monkeypatch):
     collect.save_survey("https://x.com/a/status/1", "본문", {"title": "A", "survey_url": GF})
     monkeypatch.setattr(main, "extract_survey", lambda url, text: {"is_survey": True, "title": "A", "survey_url": GF + "?usp=sf_link"})
-    res = client.post("/api/collect", json={"source_url": "https://x.com/b/status/9", "source_text": "본문"})
+    res = client.post("/api/admin/collect", json={"source_url": "https://x.com/b/status/9", "source_text": "본문"})
     assert res.status_code == 409
     assert res.json()["detail"]["existing_id"] == 1
     assert client.get("/api/surveys").json()["total"] == 1
@@ -189,4 +189,5 @@ def test_marked_duplicates_hidden_from_list_and_stats(client):
         conn.execute("UPDATE surveys SET status = 'duplicate' WHERE title = '중복'")
     assert [i["title"] for i in client.get("/api/surveys").json()["items"]] == ["원본"]
     assert client.get("/api/stats").json()["total"] == 1
-    assert client.get("/api/surveys/2").status_code == 200  # 상세는 유지
+    assert client.get("/api/surveys/2").status_code == 404  # 공개 상세에서도 중복은 제외
+    assert client.get("/api/admin/surveys/2").status_code == 200

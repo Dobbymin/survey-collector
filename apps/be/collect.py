@@ -1,5 +1,6 @@
 import functools
 import json
+import os
 import re
 import sqlite3
 import subprocess
@@ -24,11 +25,15 @@ class HermesRateLimitError(RuntimeError):
     """Hermes의 LLM 공급자가 rate limit으로 요청을 처리하지 못했다 (일시적 장애)."""
 
 
+def _hermes_env():
+    return {key: value for key, value in os.environ.items() if key not in ("SURVEY_ADMIN_USERNAME", "SURVEY_ADMIN_PASSWORD")}
+
+
 @functools.lru_cache(maxsize=1)
 def _hermes_python() -> str:
     """Hermes 런타임의 Python 경로. 업데이트로 버전이 바뀌므로 CLI에 묻는다."""
     proc = subprocess.run(
-        ["hermes", "--print-runtime-command"], capture_output=True, text=True, timeout=60, check=True
+        ["hermes", "--print-runtime-command"], capture_output=True, text=True, timeout=60, check=True, env=_hermes_env()
     )
     return json.loads(proc.stdout)[0]
 
@@ -50,6 +55,7 @@ def run_hermes(prompt, *, retry_delays=(), sleep=time.sleep):
             text=True,
             timeout=HERMES_TIMEOUT_SEC,
             check=False,
+            env=_hermes_env(),
         )
         if proc.returncode == 0:
             return proc.stdout

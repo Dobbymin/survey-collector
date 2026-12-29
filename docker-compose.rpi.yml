@@ -21,6 +21,10 @@ x-rpi: &rpi
 services:
   backend:
     <<: *rpi
+    environment:
+      <<: *env
+      SURVEY_ADMIN_USERNAME: ${SURVEY_ADMIN_USERNAME:-}
+      SURVEY_ADMIN_PASSWORD: ${SURVEY_ADMIN_PASSWORD:-}
 
   collector:
     <<: *rpi

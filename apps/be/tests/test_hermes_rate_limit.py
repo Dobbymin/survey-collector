@@ -172,6 +172,8 @@ def test_rate_limit_with_nothing_analyzed_exits_nonzero(isolated_env, monkeypatc
 def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
+    monkeypatch.setenv("SURVEY_ADMIN_USERNAME", "fixture-admin")
+    monkeypatch.setenv("SURVEY_ADMIN_PASSWORD", "fixture-password")
     db_path = tmp_path / "api.db"
     monkeypatch.setattr(collect, "DB_PATH", db_path)
     monkeypatch.setattr(main, "DB_PATH", db_path)
@@ -179,12 +181,13 @@ def client(tmp_path, monkeypatch):
         init_db(conn)
         migrate_db(conn)
     with TestClient(main.app) as c:
+        c.auth = ("fixture-admin", "fixture-password")
         yield c
 
 
 def test_api_collect_rate_limited_returns_503(client, monkeypatch):
     calls = _scripted_run(monkeypatch, [_proc(2, RATE_LIMIT_STDOUT)])
-    res = client.post("/api/collect", json={"source_url": "https://x.com/s/9", "source_text": "본문"})
+    res = client.post("/api/admin/collect", json={"source_url": "https://x.com/s/9", "source_text": "본문"})
     assert res.status_code == 503
     assert res.headers["retry-after"] == "60"
     assert len(calls) == 1  # API 요청은 대기·재시도하지 않는다

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { collectSurvey } from '../../api/surveys'
+import { collectSurvey } from '../../api/admin'
 import { useUiStore } from '../../stores/uiStore'
 
 export function CollectModal() {
@@ -13,6 +13,7 @@ export function CollectModal() {
   const mutation = useMutation({
     mutationFn: () => collectSurvey(sourceUrl.trim(), sourceText.trim()),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin-surveys'] })
       void queryClient.invalidateQueries({ queryKey: ['surveys'] })
       void queryClient.invalidateQueries({ queryKey: ['stats'] })
     },

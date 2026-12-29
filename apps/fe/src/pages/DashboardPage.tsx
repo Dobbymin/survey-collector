@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useStats } from '../hooks/useStats'
 import { StatCards } from '../features/dashboard/StatCards'
-import { AgentInstructions } from '../features/dashboard/AgentInstructions'
 import { Empty, QueryError } from '../components/QueryState'
 import { StatCardsSkeleton } from '../components/Skeleton'
 
@@ -10,7 +9,6 @@ export function DashboardPage() {
 
   return (
     <section className="space-y-6">
-      <AgentInstructions />
 
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -36,7 +34,7 @@ export function DashboardPage() {
           <>
             <StatCards stats={data} />
             {data.total === 0 && (
-              <Empty message="아직 수집된 설문이 없습니다. 상단의 설문 수집 버튼으로 시작하세요." />
+              <Empty message="아직 등록된 설문이 없어요." />
             )}
           </>
         )}

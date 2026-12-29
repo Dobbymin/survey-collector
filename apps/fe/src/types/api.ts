@@ -15,11 +15,9 @@ export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
 export type ProgressFilter = ProgressStatus | 'ACTIVE' | ''
 
 export function getLocalTodayIso(): string {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const part = (name: string) => parts.find(p => p.type === name)?.value ?? ''
+  return `${part('year')}-${part('month')}-${part('day')}`
 }
 
 export function getProgressStatus(deadlineSort: string | null): ProgressStatus {
@@ -64,7 +62,7 @@ export type SnsPlatform = keyof typeof SNS_PLATFORM_LABELS
 
 export interface SurveyListItem {
   id: number
-  source_url: string
+  source_url: string | null
   source_author?: string | null
   source_posted_at?: string | null
   title: string | null
@@ -73,8 +71,8 @@ export interface SurveyListItem {
   deadline: string | null
   deadline_sort: string | null
   collected_at: string
-  status: string
-  participation_status: ParticipationStatus
+  progress: ProgressStatus
+  deadline_at: string | null
   // 참여 조건 메타데이터 — 1=필요, 0=불필요, null=미확인
   requires_login: number | null
   requires_sns_post: number | null
@@ -88,7 +86,11 @@ export interface SurveyListItem {
   reward: string | null
 }
 
-export interface Survey extends SurveyListItem {
+export type Survey = SurveyListItem
+
+export interface AdminSurvey extends Omit<SurveyListItem, 'progress' | 'deadline_at'> {
+  status: string
+  participation_status: ParticipationStatus
   source_text: string
   source_author: string | null
   source_posted_at: string | null
@@ -109,13 +111,7 @@ export interface SurveyListResponse {
 
 export interface SurveyStats {
   total: number
-  active: number
-  not_started: number
-  in_progress: number
-  completed: number
-  ineligible: number
-  expired: number
-  failed: number
+  valid_ids: number[]
   open_count: number
   closed_count: number
   unknown_deadline_count: number
@@ -137,6 +133,9 @@ export interface AgentStep {
 export interface AgentInstructions {
   version: number
   audience: string
+  request: string
+  soon_request: string
+  document_url: string
   summary: string
   eligible_statuses: ParticipationStatus[]
   skip_statuses: Partial<Record<ParticipationStatus, string>>
@@ -146,7 +145,6 @@ export interface AgentInstructions {
     instructions: string
     list_surveys: string
     survey_detail: string
-    update_status: string
     participation_statuses: ParticipationStatus[]
   }
 }

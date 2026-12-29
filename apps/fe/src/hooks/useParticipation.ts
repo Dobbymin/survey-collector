@@ -1,42 +1,31 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import {
-  deleteSurvey,
-  generateInstruction,
-  updateParticipation,
-  type ParticipationUpdate,
-} from '../api/surveys'
+import { deleteSurvey, generateInstruction } from '../api/admin'
+import { useParticipationStore } from '../stores/participationStore'
+import type { ParticipationStatus } from '../types/api'
 
-// 참여 상태 변경 후 상세 캐시를 갱신하고 목록/통계 캐시를 무효화한다.
 export function useUpdateParticipation(id: number) {
-  const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: ParticipationUpdate) => updateParticipation(id, payload),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['survey', id], updated)
-      void queryClient.invalidateQueries({ queryKey: ['surveys'] })
-      void queryClient.invalidateQueries({ queryKey: ['stats'] })
-    },
+    mutationFn: async (payload: { participation_status: ParticipationStatus }) =>
+      useParticipationStore.getState().setCompleted(id, payload.participation_status === 'COMPLETED'),
   })
 }
 
 export function useDeleteSurvey() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => deleteSurvey(id),
+    mutationFn: deleteSurvey,
     onSuccess: (_res, id) => {
-      queryClient.removeQueries({ queryKey: ['survey', id] })
+      queryClient.removeQueries({ queryKey: ['admin-survey', id] })
+      void queryClient.invalidateQueries({ queryKey: ['admin-surveys'] })
       void queryClient.invalidateQueries({ queryKey: ['surveys'] })
       void queryClient.invalidateQueries({ queryKey: ['stats'] })
     },
   })
 }
-
 export function useGenerateInstruction(id: number) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => generateInstruction(id),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['survey', id], updated)
-    },
+    onSuccess: updated => queryClient.setQueryData(['admin-survey', id], updated),
   })
 }
