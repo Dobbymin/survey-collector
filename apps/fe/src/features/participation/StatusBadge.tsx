@@ -1,3 +1,4 @@
+import { neutralBadge, positiveBadge, warningBadge } from '../../components/design'
 import {
   PROGRESS_LABELS,
   getProgressStatus,
@@ -5,19 +6,15 @@ import {
   type ProgressStatus,
 } from '../../types/api'
 
-const PROGRESS_STYLES: Record<ProgressStatus, string> = {
-  OPEN: 'bg-blue-50 text-blue-700',
-  CLOSED: 'bg-zinc-100 text-zinc-500',
-  UNKNOWN: 'bg-amber-50 text-amber-700',
-}
+const PROGRESS_STYLES = { OPEN: positiveBadge, CLOSED: neutralBadge, UNKNOWN: warningBadge } satisfies Record<ProgressStatus, typeof neutralBadge>
 
 export function ProgressBadge({ deadlineSort }: { deadlineSort: string | null }) {
   const progress = getProgressStatus(deadlineSort)
   return (
     <span
-      className={`inline-block shrink-0 select-none rounded px-2 py-0.5 text-[11px] font-medium ${PROGRESS_STYLES[progress]}`}
+      className={PROGRESS_STYLES[progress].root}
     >
-      {PROGRESS_LABELS[progress]}
+      <span className={PROGRESS_STYLES[progress].label}>{PROGRESS_LABELS[progress]}</span>
     </span>
   )
 }
@@ -26,11 +23,9 @@ export function StatusBadge({ status }: { status: ParticipationStatus }) {
   const isCompleted = status === 'COMPLETED'
   return (
     <span
-      className={`inline-block shrink-0 select-none rounded px-2 py-0.5 text-[11px] font-medium ${
-        isCompleted ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-600'
-      }`}
+      className={(isCompleted ? positiveBadge : neutralBadge).root}
     >
-      {isCompleted ? '참여 완료' : '미참여'}
+      <span className={(isCompleted ? positiveBadge : neutralBadge).label}>{isCompleted ? '참여 완료' : '미참여'}</span>
     </span>
   )
 }

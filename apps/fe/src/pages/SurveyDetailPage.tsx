@@ -1,3 +1,4 @@
+import { compactAction, primaryAction } from '../components/design'
 import { Link, useParams } from 'react-router-dom'
 import { useSurvey } from '../hooks/useSurveys'
 import { useParticipationStore } from '../stores/participationStore'
@@ -47,9 +48,9 @@ export function SurveyDetailPage() {
         </Link>
       </div>
 
-      <header className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+      <header className="survey-surface p-4 md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h1 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+          <h1 className="survey-page-title">
             {title}
           </h1>
           <div className="flex shrink-0 items-center gap-2">
@@ -80,14 +81,14 @@ export function SurveyDetailPage() {
           <SafeLink
             url={survey.survey_url}
             aria-label={`설문 참여하기: ${title}`}
-            className="inline-flex cursor-pointer items-center rounded-md bg-[var(--action-primary-bg)] px-3 py-2 text-xs font-medium text-[var(--action-primary-text)] hover:bg-[var(--action-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 focus-visible:ring-offset-1"
+            className={primaryAction}
           >
             설문 참여하기
           </SafeLink>
           <SafeLink
             url={survey.source_url}
             aria-label={`원본 게시물 열기: ${title}`}
-            className="inline-flex cursor-pointer items-center rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            className={compactAction}
           >
             원본 게시물
           </SafeLink>
@@ -95,7 +96,7 @@ export function SurveyDetailPage() {
             key={survey.id}
             url={survey.survey_url || survey.source_url || ''}
             label={`설문 링크 복사: ${title}`}
-            className="inline-flex cursor-pointer items-center rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            className={compactAction}
           />}
 
         </div>

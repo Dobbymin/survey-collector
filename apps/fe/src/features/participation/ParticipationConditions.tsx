@@ -9,7 +9,7 @@ function triLabel(value: number | null, positive: string, negative: string): str
 }
 
 function triClass(value: number | null): string {
-  if (value === 1) return 'font-medium text-amber-700'
+  if (value === 1) return 'font-medium text-[var(--seed-color-fg-warning-contrast)]'
   return 'text-[var(--text-primary)]'
 }
 
@@ -32,7 +32,7 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
     {
       label: '유튜브',
       value: survey.sns_platforms?.includes('youtube') ? '필요' : '불필요',
-      className: survey.sns_platforms?.includes('youtube') ? 'font-medium text-red-700' : undefined,
+      className: survey.sns_platforms?.includes('youtube') ? 'font-medium text-[var(--seed-color-fg-critical-contrast)]' : undefined,
     },
     {
       label: 'SNS 활동 조건',
@@ -50,7 +50,7 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
     {
       label: '보상 여부',
       value: survey.has_reward === 1 ? '있음' : '없음',
-      className: survey.has_reward === 1 ? 'font-medium text-blue-700' : undefined,
+      className: survey.has_reward === 1 ? 'font-medium text-[var(--seed-color-fg-informative-contrast)]' : undefined,
     },
     {
       label: '보상 내용',
@@ -59,8 +59,8 @@ export function ParticipationConditions({ survey }: { survey: Survey }) {
   ]
 
   return (
-    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
-      <h2 className="text-sm font-semibold text-[var(--text-primary)]">참여 조건</h2>
+    <section className="survey-surface p-4 md:p-6">
+      <h2 className="survey-section-title">참여 조건</h2>
       <p className="mt-1 text-xs text-[var(--text-muted)]">
         미확인 항목은 수집 시점에 판단되지 않은 것입니다. 진행 전에 확인하세요.
       </p>

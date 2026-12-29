@@ -1,3 +1,4 @@
+import { segment } from '../../components/design'
 import type { ParticipationStatus, Survey } from '../../types/api'
 import { useParticipationStore } from '../../stores/participationStore'
 import { useUpdateParticipation } from '../../hooks/useParticipation'
@@ -14,10 +15,10 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
   }
 
   return (
-    <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--surface-primary)] p-4 md:p-6">
+    <section className="survey-surface p-4 md:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--text-primary)]">참여 상태</h2>
+          <h2 className="survey-section-title">참여 상태</h2>
           {completedAt && (
             <p className="mt-1 text-xs tabular-nums text-[var(--text-muted)]">
               완료 시각: {completedAt}
@@ -27,18 +28,14 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
         <div
           role="group"
           aria-label="참여 상태 변경"
-          className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--surface-canvas)] p-1"
+          className="survey-segment-group survey-two-segments"
         >
           <button
             type="button"
             onClick={() => setParticipation('NOT_STARTED')}
             disabled={mutation.isPending}
             aria-pressed={!isCompleted}
-            className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${
-              !isCompleted
-                ? 'bg-zinc-900 text-white'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            className={segment}
           >
             미참여
           </button>
@@ -47,11 +44,7 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
             onClick={() => setParticipation('COMPLETED')}
             disabled={mutation.isPending}
             aria-pressed={isCompleted}
-            className={`cursor-pointer rounded px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900 disabled:cursor-not-allowed disabled:opacity-50 ${
-              isCompleted
-                ? 'bg-emerald-700 text-white'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            className={segment}
           >
             참여 완료
           </button>
@@ -63,7 +56,7 @@ export function ParticipationPanel({ survey }: { survey: Survey }) {
         </p>
       )}
       {mutation.isError && (
-        <p role="alert" className="mt-2 text-xs text-red-600">
+        <p role="alert" className="mt-2 text-xs text-[var(--seed-color-fg-critical-contrast)]">
           {(mutation.error as Error).message}
         </p>
       )}
