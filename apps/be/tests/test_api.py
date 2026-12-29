@@ -37,6 +37,8 @@ def test_agent_requests_match_shared_static_file(client):
         assert "별도 제출 확인 없이 바로 응모" in prompt
         assert "같은 응모 세션에서 재사용" in prompt
         assert "부족한 필수 정보는 모아서 한 번에" in prompt
+        assert "스스로 판단해서 자세하고 자연스러운 한국어" in prompt
+        assert "실제 경험이나 사실은 지어내지 마" in prompt
         assert "내가 승인한 설문만 제출" not in prompt
     assert client.get("/agent.md").status_code == 200
 
@@ -61,6 +63,9 @@ def test_agent_instructions_rules_match_participation_statuses(client):
     assert "부족한 내용을 모아 한 번에" in do_text
     assert "답변을 기다리는 설문만 보류하고 다른 설문을 계속 진행" in do_text
     assert "요청 범위를 벗어나" in do_text
+    assert "일반적인 주관식 의견과 개선 제안은 개별 질문을 하지 말고 직접 작성" in do_text
+    assert "상투적인 AI 말투, 과장, 반복은 피하고 자연스러운 한국어" in do_text
+    assert "실제 이용 경험, 자격, 개인정보와 사실은 지어내지 않는다" in do_text
     assert "한 번에 승인받는다" not in do_text
     assert "결과가 불명확한 설문을 재제출하지 않는다" in dont
     assert "사용자가 요청하지 않은 설문에 응모" in dont
