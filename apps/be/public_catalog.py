@@ -19,7 +19,7 @@ PUBLIC_FIELDS = (
 )
 _DATE = r"(?:\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일|(?:\d{4}\s*[/\.]\s*)?\d{1,2}\s*[/\.]\s*\d{1,2}\.?|오늘)"
 _DEADLINE = re.compile(
-    rf"^[~\s]*({_DATE})(?:\s*\([월화수목금토일]\))?(?:\s+(\d{{1,2}})(?::(\d{{2}})|시(?:\s*(\d{{1,2}})분)?))?(?:\s*까지)?$"
+    rf"^[~\s]*({_DATE})(?:\s*\([월화수목금토일]\))?(?:(?:\s*(오전|오후)\s*|\s+)(\d{{1,2}})(?::(\d{{2}})|시(?:\s*(\d{{1,2}})분)?))?(?:\s*까지)?$"
 )
 
 
@@ -31,9 +31,13 @@ def deadline_end(raw, normalized):
         match = _DEADLINE.fullmatch(raw.strip())
         if not match or normalize_deadline(match[1], reference_date=day) != day.isoformat():
             return None
-        if match[2] is None:
+        if match[3] is None:
             return datetime.combine(day + timedelta(days=1), time.min, KST)
-        hour, minute = int(match[2]), int(match[3] or match[4] or 0)
+        hour, minute = int(match[3]), int(match[4] or match[5] or 0)
+        if match[2]:
+            if not 1 <= hour <= 12:
+                return None
+            hour = hour % 12 + (12 if match[2] == "오후" else 0)
         if hour == 24 and minute == 0:
             return datetime.combine(day + timedelta(days=1), time.min, KST)
         return datetime.combine(day, time(hour, minute), KST)
@@ -133,8 +137,9 @@ def render_document(rows, now):
     for name, group in zip(names, groups):
         lines += ["", f"## {name} ({len(group)}건)"]
         for row in sorted(group, key=lambda r: (r["deadline_at"] or "", r["id"])):
+            notice = " (자동 응모 금지)" if "자동 응모 금지" in (row["description"] or "") else ""
             lines += [
-                f"- **{md(row['title'])}**",
+                f"- **{md(row['title'])}**{notice}",
                 f"  - 마감: {md(row['deadline'])}; 참여 대상: {md(row['eligibility'])}; 보상: {md(row['reward'] or ('있음 (내용 미기재)' if row['has_reward'] == 1 else '없음'))}",
                 f"  - 로그인: {condition(row['requires_login'])}; SNS 활동: {condition(row['requires_sns_post'])}; 플랫폼: {md(', '.join(row['sns_platforms']) or '미확인')}; 개인정보: {condition(row['personal_data_required'])}",
                 f"  - [상세]({PUBLIC_ORIGIN}/#/surveys/{row['id']}) / {link(row['survey_url'], '설문')} / {link(row['source_url'], '모집 글')}",

@@ -1,8 +1,10 @@
 import argparse
 import sqlite3
+from datetime import datetime
 
 from collect import normalize_deadline, resolve_short_url, _SHORT_URL_HOSTS
 from settings import DB_PATH
+from public_catalog import KST
 from survey_meta import derive_has_reward, dump_platforms, normalize_sns_platforms, survey_url_key
 from urllib.parse import urlparse
 
@@ -96,6 +98,30 @@ def resolve_short_survey_urls(conn: sqlite3.Connection) -> int:
     return changed
 
 
+def backfill_deadlines(conn: sqlite3.Connection) -> None:
+    rows = conn.execute(
+        "SELECT id, deadline, source_posted_at, collected_at FROM surveys "
+        "WHERE deadline_sort IS NULL AND deadline IS NOT NULL"
+    ).fetchall()
+    for survey_id, deadline, posted, collected in rows:
+        reference = None
+        for value in (posted, collected):
+            if not value:
+                continue
+            try:
+                stamp = datetime.fromisoformat(value)
+            except ValueError:
+                continue
+            reference = (stamp.astimezone(KST) if stamp.tzinfo else stamp).date()
+            break
+        normalized = normalize_deadline(deadline, reference_date=reference)
+        if normalized:
+            conn.execute(
+                "UPDATE surveys SET deadline_sort = ? WHERE id = ? AND deadline_sort IS NULL",
+                (normalized, survey_id),
+            )
+
+
 def migrate_db(conn: sqlite3.Connection) -> None:
     existing = {row[1] for row in conn.execute("PRAGMA table_info(surveys)").fetchall()}
 
@@ -104,18 +130,7 @@ def migrate_db(conn: sqlite3.Connection) -> None:
             conn.execute(f"ALTER TABLE surveys ADD COLUMN {name} {definition}")
             print(f"Added column: {name}")
 
-    # deadline_sort 백필: 원본 deadline은 건드리지 않고 파생 컬럼만 채운다.
-    # 해석 불가 행은 None으로 다시 기록(사실상 no-op)되므로 재실행에도 멱등하다.
-    rows = conn.execute(
-        "SELECT id, deadline FROM surveys WHERE deadline_sort IS NULL"
-    ).fetchall()
-    for survey_id, deadline in rows:
-        conn.execute(
-            "UPDATE surveys SET deadline_sort = ? WHERE id = ?",
-            (normalize_deadline(deadline), survey_id),
-        )
-    if rows:
-        print(f"Backfilled deadline_sort for {len(rows)} row(s)")
+    backfill_deadlines(conn)
 
     # has_reward 백필: reward 텍스트가 있으면 1, 없으면 0 (게시물에 보상 언급 없음).
     for survey_id, reward in conn.execute(
