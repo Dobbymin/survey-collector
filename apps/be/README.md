@@ -10,7 +10,8 @@ FastAPI 백엔드 (Python 3.11, stdlib sqlite3). 의존성은 uv(`pyproject.toml
 | `main.py` | FastAPI 앱 (API + `apps/fe/dist` 서빙) |
 | `collect.py` | Hermes 기반 설문 추출·저장, Pickle 지시문 생성 |
 | `llm_bridge.py` | 도구 없는 단일 LLM 요청 (Hermes 런타임 Python으로 실행) |
-| `collect_x.py` | X 검색 자동 수집 (systemd timer, 매일 00·06·12·18시, 1회 최대 10분) |
+| `collect_x.py` | 딸깍과 X 자동 수집 (매일 0시, 6시, 12시, 18시, 1회 최대 10분) |
+| `collect_ddalkak.py` | 딸깍의 공개 목록과 상세 페이지에서 설문 정보와 참여 URL 추출 |
 | `scripts/x_search.mjs` | X 검색 Node 래퍼 (`/root/xactions-tooling` 의존) |
 | `init_db.py` / `migrate_db.py` | 스키마 생성 / 비파괴 마이그레이션 |
 | `settings.py` | 경로 설정 (아래 환경 변수) |
@@ -41,7 +42,11 @@ uv add <pkg> / uv add --dev <pkg>
 
 ## 수집 순서와 성과 지표
 
-실행마다 키워드 검색(`collect_x.KEYWORDS`, 키워드당 `SEARCH_LIMIT`개)을 먼저 하고, 남은 시간에
+실행마다 딸깍의 `events.json`에서 `entryType=survey`인 항목을 골라 상세 페이지에서 참여 링크를 읽는다.
+이미 저장한 딸깍 상세 주소는 건너뛴다. 결과는 로그의 `ddalkak`에 기록한다. 오류가 나도 X 수집을 이어간다.
+일반 실행은 마감일이 미정인 기존 설문도 게시일 기준으로 다시 계산한다. `--dry-run`은 DB를 수정하지 않는다.
+
+X에서는 키워드 검색(`collect_x.KEYWORDS`, 키워드당 `SEARCH_LIMIT`개)을 먼저 하고, 남은 시간에
 계정을 조회한다. 끝내지 못한 계정은 `data/x_state.json`에 기록해 다음 실행에서 그 계정부터 시작한다.
 
 성과는 **하루 신규 저장 설문 수**(수집 시점에 마감 전, 마감 미정 포함, 중복 제외)로 본다.

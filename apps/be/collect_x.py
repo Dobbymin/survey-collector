@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only X search collector integrating x_search.mjs with collect.py."""
+"""딸깍 설문과 X 게시물을 같은 잠금과 시간 예산으로 수집한다."""
 
 import argparse
 import fcntl
@@ -11,11 +11,14 @@ import subprocess
 import sys
 import tempfile
 import time
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import collect
+import collect_ddalkak
 import settings
+from migrate_db import backfill_deadlines
+from public_catalog import KST, deadline_end
 from survey_meta import survey_url_key
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -341,6 +344,7 @@ def run_collection(
     limit: int = SEARCH_LIMIT,
     accounts: tuple[str, ...] = PRIORITY_ACCOUNTS,
     include_following: bool = True,
+    include_ddalkak: bool = False,
     account_limit: int = ACCOUNT_TWEET_LIMIT,
     following_limit: int = FOLLOWING_LIMIT,
     max_age_days: int = MAX_POST_AGE_DAYS,
@@ -420,8 +424,15 @@ def run_collection(
                 cache = load_cache(cache_path)
                 seen_ids: set[str] = set()
                 now_utc = datetime.now(timezone.utc)
-                today_local = datetime.now().date().isoformat()
                 run_stamp = now_utc.strftime("%Y%m%dT%H%M%SZ")
+
+                if include_ddalkak:
+                    if not dry_run:
+                        with sqlite3.connect(target_db) as conn:
+                            backfill_deadlines(conn)
+                    summary["ddalkak"] = collect_ddalkak.collect_surveys(
+                        target_db, existing_survey_urls, remaining, dry_run
+                    )
 
                 target_accounts, following_auth_err = _build_target_accounts(
                     accounts, include_following, following_limit, summary["keyword_errors"]
@@ -518,7 +529,7 @@ def run_collection(
 
                         prev_attempts = int((prev_entry or {}).get("attempts") or 0)
                         summary["analyzed"] += 1
-                        posted_date = posted_at.astimezone().date() if posted_at else date.today()
+                        posted_date = (posted_at or now_utc).astimezone(KST).date()
                         posted_iso = posted_at.isoformat() if posted_at else None
                         author = (item.get("username") or "").strip() or None
 
@@ -545,7 +556,9 @@ def run_collection(
                                     dup_url_in_post += 1
                                     continue
                                 dl_sort = collect.normalize_deadline(s.get("deadline"), reference_date=posted_date)
-                                if dl_sort is not None and dl_sort < today_local:
+                                end = deadline_end(s.get("deadline"), dl_sort)
+                                now_kst = datetime.now(KST)
+                                if (end and end <= now_kst) or (dl_sort and dl_sort < now_kst.date().isoformat()):
                                     expired_in_post += 1
                                 else:
                                     valid_surveys.append(s)
@@ -566,6 +579,7 @@ def run_collection(
                                                 source_author=author,
                                                 source_posted_at=posted_iso,
                                                 reference_date=posted_date,
+                                                db_path=target_db,
                                             )
                                         except collect.DuplicateSurveyError:
                                             # DB 수준 최종 방어(동시 수동 수집 등). 저장하지 않는다.
@@ -634,7 +648,8 @@ def run_collection(
                 rate_limited_out = summary["rate_limited"] and summary["analyzed"] == 0
                 exit_code = (
                     1
-                    if (summary["auth_error"] or all_failed or summary["failed"] > 0 or rate_limited_out)
+                    if (summary["auth_error"] or all_failed or summary["failed"] > 0 or rate_limited_out
+                        or summary.get("ddalkak", {}).get("errors"))
                     else 0
                 )
                 print(json.dumps(summary, ensure_ascii=False))
@@ -647,7 +662,7 @@ def run_collection(
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Collect X survey posts into Survey Collector.")
+    parser = argparse.ArgumentParser(description="Collect ddalkak surveys and X posts into Survey Collector.")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -679,7 +694,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     exit_code, _ = run_collection(
-        dry_run=args.dry_run, max_analyze=args.max_analyze, time_budget_sec=args.time_budget
+        include_ddalkak=True, dry_run=args.dry_run, max_analyze=args.max_analyze, time_budget_sec=args.time_budget
     )
     return exit_code
 

@@ -70,7 +70,8 @@ def run_hermes(prompt, *, retry_delays=(), sleep=time.sleep):
 
 
 # deadline_sort는 deadline에서 유도되는 파생값이다. 원본 deadline은 절대 수정하지 않는다.
-_DEADLINE_SUFFIX = r"(?:\s*\([월화수목금토일]\))?(?:\s+\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?)?(?:\s*까지)?"
+_DEADLINE_TIME = r"(?:(?:오전|오후)\s*)?\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?"
+_DEADLINE_SUFFIX = rf"(?:\s*\([월화수목금토일]\))?(?:\s+{_DEADLINE_TIME})?(?:\s*까지)?"
 _DEADLINE_PATTERNS = (
     re.compile(rf"^(\d{{4}})-(\d{{1,2}})-(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
     re.compile(rf"^(\d{{4}})년\s*(\d{{1,2}})월\s*(\d{{1,2}})일{_DEADLINE_SUFFIX}$"),
@@ -82,7 +83,7 @@ _YEARLESS_DEADLINE_PATTERNS = (
     re.compile(rf"^(\d{{1,2}})\s*/\s*(\d{{1,2}}){_DEADLINE_SUFFIX}$"),
     re.compile(rf"^(\d{{1,2}})\s*\.\s*(\d{{1,2}})\.?{_DEADLINE_SUFFIX}$"),
 )
-_TODAY_DEADLINE_RE = re.compile(r"^오늘(?:\s+(?:\d{1,2}(?::\d{2}|시(?:\s*\d{1,2}분)?)?|자정))?(?:\s*까지)?$")
+_TODAY_DEADLINE_RE = re.compile(rf"^오늘(?:\s+(?:{_DEADLINE_TIME}|자정))?(?:\s*까지)?$")
 
 _X_HOSTS = frozenset({
     "x.com",
@@ -437,6 +438,7 @@ def save_survey(
     source_author=None,
     source_posted_at=None,
     reference_date=None,
+    db_path=None,
 ):
     """설문을 저장한다. 같은 게시물(source_url)은 갱신하고, 같은 설문이 다른 게시물로
     이미 있으면 DuplicateSurveyError를 던진다 (중복 수집 금지, DB UNIQUE 인덱스로 이중 보장)."""
@@ -447,7 +449,7 @@ def save_survey(
     platforms = normalize_sns_platforms(data.get("sns_platforms"), data.get("sns_post_details"))
     requires_sns_post = 1 if platforms else data.get("requires_sns_post")
 
-    with sqlite3.connect(DB_PATH) as conn:
+    with sqlite3.connect(db_path or DB_PATH) as conn:
         if key:
             row = conn.execute(
                 "SELECT id, source_url FROM surveys WHERE survey_url_key = ?", (key,)

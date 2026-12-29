@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 import collect
+import collect_ddalkak
 import collect_x
 from init_db import init_db
 from migrate_db import migrate_db
@@ -44,6 +45,58 @@ def _tweet(
 
 def _kw_only(**kwargs):
     return {"accounts": (), "include_following": False, **kwargs}
+
+
+def test_ddalkak_and_x_share_duplicate_keys(isolated_env, monkeypatch):
+    db_path, data_dir = isolated_env
+    event = {
+        "entryType": "survey", "page": "https://ddalkak.work/events/new", "title": "만족도 조사",
+        "endsAt": "2999-12-31", "endsAtTime": "18:00", "host": {"name": "기관"},
+        "requires": dict.fromkeys(("login", "snsAccount", "identityVerification", "captcha", "appInstall"), False),
+        "agentPolicy": "unspecified", "eligibility": None, "piiFields": ["이름"], "prizes": [],
+    }
+    events = [dict(event, page=f"https://ddalkak.work/events/{name}") for name in ("old", "new", "another")]
+    events.extend([dict(event, entryType="quiz"), dict(event, endsAt="2000-01-01", page="expired")])
+    collect.save_survey("https://x.com/t/status/1", "본문", {
+        "title": "기존", "survey_url": "https://form.naver.com/response/abcdef?utm_source=x"
+    })
+
+    def fetch(url):
+        if url.endswith("events.json"):
+            return json.dumps({"events": events})
+        form = "abcdef" if url.endswith("old") else "ghijkl"
+        return f'<a href="https://m.form.naver.com/response/{form}">응모 페이지 열기</a>'
+
+    monkeypatch.setattr(collect_ddalkak, "fetch", fetch)
+    monkeypatch.setattr(collect_x, "run_x_search", lambda *args: {"ok": True, "items": [_tweet("2")]})
+    monkeypatch.setattr(collect, "extract_surveys", lambda *args, **kwargs: [
+        {"title": "X 중복", "survey_url": "https://form.naver.com/response/ghijkl"}
+    ])
+    args = _kw_only(data_dir=data_dir, db_path=db_path, include_ddalkak=True, keywords=("설문",))
+    for dry, saved, duplicates in ((True, 0, 2), (False, 1, 2), (False, 0, 3)):
+        code, summary = collect_x.run_collection(**args, dry_run=dry)
+        assert code == 0
+        assert summary["ddalkak"]["saved"] == saved
+        assert summary["ddalkak"]["duplicates"] == duplicates
+        assert summary["ddalkak"]["expired"] == 1
+        assert summary["saved"] == 0
+        with sqlite3.connect(db_path) as conn:
+            rows = conn.execute("SELECT title,deadline_sort FROM surveys ORDER BY id").fetchall()
+            assert rows == ([("기존", None)] if dry else [("기존", None), ("만족도 조사", "2999-12-31")])
+
+
+def test_ddalkak_failure_does_not_block_x(isolated_env, monkeypatch):
+    db_path, data_dir = isolated_env
+    monkeypatch.setattr(collect_ddalkak, "fetch", lambda url: "invalid")
+    monkeypatch.setattr(collect_x, "run_x_search", lambda *args: {"ok": True, "items": [_tweet("1")]})
+    monkeypatch.setattr(collect, "extract_surveys", lambda *args, **kwargs: [
+        {"title": "X 설문", "survey_url": "https://form.naver.com/response/abcdef"}
+    ])
+    code, summary = collect_x.run_collection(**_kw_only(
+        data_dir=data_dir, db_path=db_path, include_ddalkak=True, keywords=("설문",)
+    ))
+    assert code == 1 and summary["ddalkak"]["errors"]
+    assert summary["saved"] == 1
 
 
 def test_dedup_by_post_id_ignoring_query_string(isolated_env, monkeypatch):
