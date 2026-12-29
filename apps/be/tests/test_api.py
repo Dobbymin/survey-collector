@@ -19,7 +19,7 @@ def test_agent_instructions_shape(client):
     res = client.get("/api/agent-instructions")
     assert res.status_code == 200
     body = res.json()
-    assert body["version"] == 7
+    assert body["version"] == 8
     assert body["eligible_statuses"] == ["NOT_STARTED"]
     for key in ("summary", "steps", "rules", "api", "skip_statuses"):
         assert key in body
@@ -34,7 +34,10 @@ def test_agent_requests_match_shared_static_file(client):
     assert "한국 시간 기준 오늘 또는 내일 마감" in source["soon_request"]
     for prompt in (source["request"], source["soon_request"]):
         assert prompt.startswith(source["document_url"])
-        assert "내가 승인한 설문만 제출" in prompt
+        assert "별도 제출 확인 없이 바로 응모" in prompt
+        assert "같은 응모 세션에서 재사용" in prompt
+        assert "부족한 필수 정보는 모아서 한 번에" in prompt
+        assert "내가 승인한 설문만 제출" not in prompt
     assert client.get("/agent.md").status_code == 200
 
 
@@ -42,7 +45,7 @@ def test_agent_instructions_steps_cover_full_procedure(client):
     steps = client.get("/api/agent-instructions").json()["steps"]
     assert [s["n"] for s in steps] == [1, 2, 3, 4, 5]
     joined = " ".join(s["detail"] for s in steps)
-    for required in ("자격", "CAPTCHA", "승인", "참여 완료", "재제출"):
+    for required in ("자격", "CAPTCHA", "별도 제출 확인 없이 바로 응모", "자동 참여 금지", "참여 완료", "재제출"):
         assert required in joined
     assert "PATCH /api/" not in joined
 
@@ -53,9 +56,27 @@ def test_agent_instructions_rules_match_participation_statuses(client):
     assert set(body["skip_statuses"]) == {"COMPLETED"}
     do_text = " ".join(body["rules"]["do"])
     dont = " ".join(body["rules"]["dont"])
-    assert "승인" in do_text
+    assert "별도 제출 확인 없이 바로 응모" in do_text
+    assert "반복 질문 없이 재사용" in do_text
+    assert "부족한 내용을 모아 한 번에" in do_text
+    assert "답변을 기다리는 설문만 보류하고 다른 설문을 계속 진행" in do_text
+    assert "요청 범위를 벗어나" in do_text
+    assert "한 번에 승인받는다" not in do_text
+    assert "결과가 불명확한 설문을 재제출하지 않는다" in dont
+    assert "사용자가 요청하지 않은 설문에 응모" in dont
     assert "참여 완료" in dont
     assert "허위 개인정보를 입력하지 않는다" in dont
+
+
+def test_public_agent_document_direct_participation_policy(client):
+    body = client.get("/api/agent-instructions").json()
+    document = client.get("/agent.md").text
+    for step in body["steps"]:
+        assert step["detail"] in document
+    assert "별도 제출 확인 없이 바로 응모" in document
+    assert "한 번에 승인받는다" not in document
+    assert "자동 참여 금지 설문은 제외" in document
+    assert "결과 불명 시 재제출하지 말고" in document
 
 
 def test_list_response_shape(client):
