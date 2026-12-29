@@ -41,21 +41,20 @@ export function SkeletonLines({ rows = 3, className = '' }: { rows?: number; cla
 export function SurveyRowSkeleton() {
   return <div aria-hidden="true" className={rowSlots.root + ' survey-row survey-row-skeleton'} data-loading-skeleton>
     <div className={rowSlots.content + ' min-w-0'}>
-      <SkeletonBlock width="min(90%, 240px)" height="18px" className="survey-reward-skeleton" />
-      <SkeletonBlock width="min(78%, 210px)" height="15px" />
-      <div className="flex flex-wrap gap-1.5 items-center">
-        <SkeletonBlock width="74px" height="13px" />
-        <SkeletonBlock width="62px" height="20px" />
-        <SkeletonBlock width="70px" height="20px" />
+      <SkeletonBlock width="min(90%, 240px)" height="16px" className="survey-reward-skeleton" />
+      <SkeletonBlock width="min(78%, 210px)" height="14px" />
+      <div className="flex gap-1.5 items-center">
+        <SkeletonBlock width="29px" height="12px" />
+        <SkeletonBlock width="min(70%, 140px)" height="12px" />
       </div>
     </div>
-    <div className="flex flex-col items-end gap-1">
+    <div className="survey-deadline flex flex-col items-end gap-1">
       <SkeletonBlock width="42px" height="17px" />
       <SkeletonBlock width="82px" height="13px" />
     </div>
     <div className="survey-row-actions flex flex-wrap items-center justify-end gap-2">
-      <SkeletonBlock width="86px" height="var(--survey-action-height)" />
-      <SkeletonBlock width="86px" height="var(--survey-action-height)" />
+      <SkeletonBlock width="var(--survey-compact-action-width)" height="var(--survey-compact-action-height)" />
+      <SkeletonBlock width="var(--survey-compact-action-width)" height="var(--survey-compact-action-height)" />
     </div>
   </div>
 }
@@ -140,4 +139,13 @@ export function AdminDetailSkeleton() {
       <SkeletonBlock width="100px" height="var(--survey-action-height)" />
     </article>
   </SkeletonStatus>
+}
+
+
+export function HistoryRouteSkeleton() {
+  return <section className="space-y-4"><h1 className="survey-page-title">내 참여 기록</h1><SkeletonStatus message="내 참여 기록을 불러오는 중이에요."><SkeletonBlock width="88%" height="19px" /><div className="survey-history-list mt-4"><SurveyRowSkeleton /><SurveyRowSkeleton /></div></SkeletonStatus></section>
+}
+
+export function AdminRouteSkeleton() {
+  return <section className="mx-auto max-w-md space-y-4"><h1 className="survey-page-title">운영자 로그인</h1><SkeletonStatus message="운영자 화면을 불러오는 중이에요." className="survey-surface p-4"><div className="space-y-3"><SkeletonBlock width="60px" height="19px" /><SkeletonBlock height="var(--survey-action-height)" /><SkeletonBlock width="60px" height="19px" /><SkeletonBlock height="var(--survey-action-height)" /><SkeletonBlock height="var(--survey-action-height)" /></div></SkeletonStatus></section>
 }

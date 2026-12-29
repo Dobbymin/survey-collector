@@ -14,8 +14,10 @@ export type ProgressStatus = 'OPEN' | 'CLOSED' | 'UNKNOWN'
 // 목록 필터 값. ACTIVE = 마감 제외(진행중 + 마감 미정), '' = 전체
 export type ProgressFilter = ProgressStatus | 'ACTIVE' | ''
 
+const kstDateFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+
 export function getLocalTodayIso(): string {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
+  const parts = kstDateFormatter.formatToParts(new Date())
   const part = (name: string) => parts.find(p => p.type === name)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }

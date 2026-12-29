@@ -20,6 +20,7 @@ export function SurveyListPage() {
   const sort = useUiStore((state) => state.sort)
   const debouncedSearch = useDebouncedValue(search)
 
+  const pageSize = 12
   const { data, isPending, isFetching, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useSurveys({
     search: debouncedSearch,
     scope,
@@ -31,13 +32,13 @@ export function SurveyListPage() {
       scope === 'all' && progressFilter && progressFilter !== 'ACTIVE'
         ? (progressFilter.toLowerCase() as Lowercase<typeof progressFilter>)
         : undefined,
-    limit: 100,
+    limit: pageSize,
   })
 
   const items = (data?.pages.flatMap((page) => page.items) ?? []).filter(row => !statusFilter || (statusFilter === 'COMPLETED' ? Boolean(records[row.id]) : !records[row.id]))
   const total = data?.pages[data.pages.length - 1]?.total ?? 0
   const rawCount = data?.pages.reduce((count, page) => count + page.items.length, 0) ?? 0
-  const remaining = Math.max(1, Math.min(100, total - rawCount))
+  const remaining = Math.max(1, Math.min(pageSize, total - rawCount))
 
   return (
     <section className="survey-page space-y-4">

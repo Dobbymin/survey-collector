@@ -1,12 +1,11 @@
-import { PendingLabel } from '../../components/Skeleton'
+import { memo, useState } from 'react'
 import { rowSlots, compactAction, compactOutlineAction } from '../../components/design'
 import { Link } from 'react-router-dom'
 import { getLocalTodayIso, type SurveyListItem } from '../../types/api'
 import { SafeLink } from '../../components/SafeLink'
 import { useParticipationStore } from '../../stores/participationStore'
-import { useUpdateParticipation } from '../../hooks/useParticipation'
 import { StatusBadge } from '../participation/StatusBadge'
-import { ConditionBadges } from './ConditionBadges'
+import { ConditionSummary } from './ConditionBadges'
 
 // 마감 표시: 위 줄은 남은 일수, 아래 줄은 날짜. 오늘·내일 마감만 urgent.
 function deadlineSummary(deadlineSort: string | null, raw: string | null) {
@@ -35,8 +34,8 @@ function rewardLabel(survey: SurveyListItem): string {
   return survey.reward?.trim() || '보상 있음 (내용 미기재)'
 }
 
-export function SurveyCard({ survey }: { survey: SurveyListItem }) {
-  const updateMutation = useUpdateParticipation(survey.id)
+export const SurveyCard = memo(function SurveyCard({ survey }: { survey: SurveyListItem }) {
+  const [error, setError] = useState<string | null>(null)
 
   const title = survey.title?.trim() || '제목 없는 설문'
   const progress = survey.progress
@@ -68,7 +67,7 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
         >
           {reward}
         </p>
-        <div className="survey-meta flex min-w-0 flex-wrap items-center">
+        <div className="survey-meta min-w-0">
           <Link
             to={`/surveys/${survey.id}`}
             aria-label={`설문 상세 보기: ${title}`}
@@ -77,15 +76,13 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
           >
             {title}
           </Link>
-          <span className="max-w-full truncate">{sourceLabel}</span>
-          {isCompleted && <StatusBadge status={status} />}
-          <ConditionBadges survey={survey} />
+          <div className="flex flex-wrap items-center gap-1.5"><ConditionSummary survey={survey} />{isCompleted && <StatusBadge status={status} />}</div>
         </div>
       </div>
 
-      <p className="text-right tabular-nums">
+      <p className="survey-deadline text-right tabular-nums">
         <span
-          className={`block text-base font-bold ${deadline.urgent ? 'text-red-600' : 'text-[var(--text-primary)]'}`}
+          className={`block text-sm font-bold ${deadline.urgent ? 'text-red-600' : 'text-[var(--text-primary)]'}`}
         >
           {deadline.label}
         </span>
@@ -106,23 +103,21 @@ export function SurveyCard({ survey }: { survey: SurveyListItem }) {
           aria-label={`설문 열기: ${title}`}
           className={compactAction}
         >
-          설문 열기
+          <span className="survey-action-desktop">설문 열기</span><span className="survey-action-mobile" aria-hidden="true">열기</span>
         </SafeLink>
         <button
           type="button"
-          onClick={() =>
-            updateMutation.mutate({
-              participation_status: isCompleted ? 'NOT_STARTED' : 'COMPLETED',
-            })
-          }
-          disabled={updateMutation.isPending}
+          onClick={() => {
+            try { useParticipationStore.getState().setCompleted(survey.id, !isCompleted); setError(null) }
+            catch (e) { setError(e instanceof Error ? e.message : '참여 기록을 저장하지 못했어요.') }
+          }}
           aria-label={isCompleted ? `미참여로 변경: ${title}` : `참여 완료로 표시: ${title}`}
           className={compactOutlineAction}
         >
-          <PendingLabel pending={updateMutation.isPending} label={isCompleted ? '미참여로' : '완료 처리'} waiting="참여 상태 저장 중이에요." />
+          <span className="survey-action-desktop">{isCompleted ? '미참여로' : '완료 처리'}</span><span className="survey-action-mobile" aria-hidden="true">{isCompleted ? '취소' : '완료'}</span>
         </button>
-        {updateMutation.isError && <p role="alert" className="basis-full text-xs text-red-600">{updateMutation.error.message}</p>}
+        {error && <p role="alert" className="basis-full text-xs text-red-600">{error}</p>}
       </div>
     </article>
   )
-}
+})

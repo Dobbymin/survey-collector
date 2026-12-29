@@ -25,7 +25,7 @@ export function AgentInstructions({ soon = false }: { soon?: boolean }) {
     {isPending && <AgentInstructionsSkeleton />}
     {isError && <QueryError message="요청문을 불러오지 못했어요." onRetry={() => void refetch()} />}
     {prompt && <>
-      <p className={`survey-agent-preview break-words text-base text-[var(--text-secondary)] ${expanded ? '' : 'line-clamp-3'}`}>{prompt}</p>
+      <p className={`survey-agent-preview break-words text-sm text-[var(--text-secondary)] ${expanded ? '' : 'line-clamp-3'}`}>{prompt}</p>
       <div className="survey-agent-actions flex flex-wrap gap-2">
         <button type="button" onClick={() => void copy()} disabled={copying || isFetching} className={primaryAction}><PendingLabel pending={copying || isFetching} label="요청문 복사" waiting={copying ? "복사 중이에요." : "요청문을 갱신하고 있어요."} /></button>
         <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className={secondaryAction}>{expanded ? '접기' : '전문 보기'}</button>
