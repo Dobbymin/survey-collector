@@ -4,6 +4,7 @@ import { AgentInstructions } from '../features/surveys/AgentInstructions'
 import { useParticipationStore } from '../stores/participationStore'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { useSurveys } from '../hooks/useSurveys'
+import { INITIAL_SURVEY_PARAMS } from '../api/surveys'
 import { useUiStore } from '../stores/uiStore'
 import { SurveyCard } from '../features/surveys/SurveyCard'
 import { SurveyFilters } from '../features/surveys/SurveyFilters'
@@ -20,7 +21,7 @@ export function SurveyListPage() {
   const sort = useUiStore((state) => state.sort)
   const debouncedSearch = useDebouncedValue(search)
 
-  const pageSize = 12
+  const pageSize = INITIAL_SURVEY_PARAMS.limit
   const { data, isPending, isFetching, isError, error, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } = useSurveys({
     search: debouncedSearch,
     scope,

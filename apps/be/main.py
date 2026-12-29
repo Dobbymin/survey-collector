@@ -21,7 +21,7 @@ from settings import DB_PATH, STATIC_DIR
 from survey_meta import load_platforms
 from settings import FE_DIST_DIR as DIST_DIR
 from admin_auth import require_admin
-from public_catalog import AGENT_INSTRUCTIONS, KST, public_rows, qualifies, render_document, event_catalog, document_origin
+from public_catalog import AGENT_INSTRUCTIONS, KST, public_rows, public_candidates, public_page_rows, public_document_rows, LIST_FIELDS, STATS_FIELDS, qualifies, render_document, event_catalog, document_origin
 
 app = FastAPI(
     title="Survey Collector API",
@@ -75,7 +75,8 @@ def agent_instructions():
 def agent_document(request: Request):
     now = datetime.now(KST)
     with get_db() as conn:
-        rows = public_rows(conn, now)
+        conn.execute("BEGIN")
+        rows = public_document_rows(conn, now)
     return Response(render_document(rows, now, document_origin(str(request.base_url))), media_type="text/markdown", headers={"Cache-Control": "no-store"})
 
 
@@ -83,7 +84,8 @@ def agent_document(request: Request):
 def event_json(request: Request):
     now = datetime.now(KST)
     with get_db() as conn:
-        rows = public_rows(conn, now)
+        conn.execute("BEGIN")
+        rows = public_document_rows(conn, now)
     return JSONResponse(event_catalog(rows, now, document_origin(str(request.base_url))), headers={"Cache-Control": "no-store"})
 
 
@@ -99,22 +101,26 @@ def list_surveys(
     limit: int = Query(default=20, ge=1, le=100),
 ):
     now = datetime.now(KST)
-    with get_db() as conn:
-        items = public_rows(conn, now)
     keyword = search.casefold()
-    items = [row for row in items if qualifies(row, scope, now)
-             and (not keyword or any(keyword in (row[key] or "").casefold() for key in ("title", "description")))
-             and (not open or row["progress"] != "CLOSED")
-             and (progress is None or row["progress"] == progress.upper())
-             and (requires_login is None or row["requires_login"] == {"true": 1, "false": 0, "unknown": None}[requires_login])]
-    if sort == "deadline":
-        items.sort(key=lambda row: ({"OPEN": 0, "UNKNOWN": 1, "CLOSED": 2}[row["progress"]], row["deadline_at"] or "", row["id"]))
-    elif sort == "deadline_desc":
-        items.sort(key=lambda row: (row["deadline_at"] is not None, row["deadline_at"] or "", row["id"]), reverse=True)
-    else:
-        items.sort(key=lambda row: row["id"], reverse=True)
-    offset = (page - 1) * limit
-    return {"items": items[offset:offset + limit], "total": len(items), "page": page, "limit": limit}
+    with get_db() as conn:
+        # Keep candidate IDs and page payloads on the same SQLite snapshot.
+        conn.execute("BEGIN")
+        fields = LIST_FIELDS + ("title", "description") if keyword else LIST_FIELDS
+        items = public_candidates(conn, now, scope=scope, requires_login=requires_login, fields=fields)
+        items = [row for row in items if qualifies(row, scope, now)
+                 and (not keyword or any(keyword in (row[key] or "").casefold() for key in ("title", "description")))
+                 and (not open or row["progress"] != "CLOSED")
+                 and (progress is None or row["progress"] == progress.upper())
+                 and (requires_login is None or row["requires_login"] == {"true": 1, "false": 0, "unknown": None}[requires_login])]
+        if sort == "deadline":
+            items.sort(key=lambda row: ({"OPEN": 0, "UNKNOWN": 1, "CLOSED": 2}[row["progress"]], row["deadline_at"] or "", row["id"]))
+        elif sort == "deadline_desc":
+            items.sort(key=lambda row: (row["deadline_at"] is not None, row["deadline_at"] or "", row["id"]), reverse=True)
+        else:
+            items.sort(key=lambda row: row["id"], reverse=True)
+        offset = (page - 1) * limit
+        result = public_page_rows(conn, items[offset:offset + limit])
+    return {"items": result, "total": len(items), "page": page, "limit": limit}
 
 
 @app.get("/api/surveys/{survey_id}")
@@ -251,7 +257,7 @@ def collect_survey(request: CollectRequest):
 @app.get("/api/stats")
 def stats():
     with get_db() as conn:
-        rows = public_rows(conn)
+        rows = public_candidates(conn, fields=STATS_FIELDS)
     return {
         "total": len(rows),
         "valid_ids": sorted(row["id"] for row in rows),

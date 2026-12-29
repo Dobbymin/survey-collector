@@ -4,6 +4,7 @@ import json
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from html import escape
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -18,6 +19,13 @@ PUBLIC_FIELDS = (
     "deadline", "deadline_sort", "collected_at", "requires_login", "requires_sns_post",
     "sns_post_details", "sns_platforms", "eligibility", "personal_data_required",
     "has_reward", "reward",
+)
+LIST_FIELDS = ("id", "deadline", "deadline_sort", "requires_login", "requires_sns_post")
+STATS_FIELDS = ("id", "deadline", "deadline_sort")
+DOCUMENT_FIELDS = (
+    "id", "source_url", "title", "description", "survey_url", "deadline", "deadline_sort",
+    "requires_login", "requires_sns_post", "sns_platforms", "eligibility",
+    "personal_data_required", "has_reward", "reward",
 )
 _DATE = r"(?:\d{4}-\d{1,2}-\d{1,2}|(?:\d{4}년\s*)?\d{1,2}월\s*\d{1,2}일|(?:\d{4}\s*[/\.]\s*)?\d{1,2}\s*[/\.]\s*\d{1,2}\.?|오늘)"
 _DEADLINE = re.compile(
@@ -34,6 +42,13 @@ def date_only_deadline(raw):
 def deadline_end(raw, normalized):
     if not isinstance(raw, str) or not isinstance(normalized, str):
         return None
+    return _parsed_deadline_end(raw, normalized)
+
+
+@lru_cache(maxsize=4096)
+def _parsed_deadline_end(raw: str, normalized: str):
+    # The parser uses the normalized date as its reference, never the current time.
+    # Only the parse result is cached; OPEN/CLOSED is computed for every request.
     try:
         day = date.fromisoformat(normalized)
         match = _DEADLINE.fullmatch(raw.strip())
@@ -66,21 +81,71 @@ def safe_url(value):
         return None
 
 
-def public_rows(conn, now=None, survey_id=None):
+def public_candidates(conn, now=None, survey_id=None, *, scope="unfiltered", requires_login=None, fields=PUBLIC_FIELDS):
+    """Read only candidate rows and calculate deadline status before page projection."""
     now = now or datetime.now(KST)
-    sql = f"SELECT {', '.join(PUBLIC_FIELDS)} FROM surveys WHERE status != 'duplicate'"
-    rows = conn.execute(sql + (" AND id = ?" if survey_id is not None else ""), (survey_id,) if survey_id is not None else ()).fetchall()
+    clauses = ["status != 'duplicate'"]
+    params = []
+    if survey_id is not None:
+        clauses.append("id = ?")
+        params.append(survey_id)
+    if scope in ("recommended", "soon"):
+        clauses.extend(("requires_login = 0", "requires_sns_post = 0", "deadline_sort IS NOT NULL"))
+        # Canonically formatted dates earlier than today cannot still be OPEN.
+        # Keep unusual representations for the authoritative Python parser.
+        clauses.append("(deadline_sort >= ? OR deadline_sort NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')")
+        params.append(now.date().isoformat())
+    if requires_login is not None:
+        if requires_login == "unknown":
+            clauses.append("requires_login IS NULL")
+        else:
+            clauses.append("requires_login = ?")
+            params.append(1 if requires_login == "true" else 0)
+    sql = f"SELECT {', '.join(fields)} FROM surveys WHERE " + " AND ".join(clauses)
     results = []
-    for row in rows:
+    for row in conn.execute(sql, params):
         data = dict(row)
         end = deadline_end(data["deadline"], data["deadline_sort"])
         data["progress"] = "UNKNOWN" if end is None else "OPEN" if now < end else "CLOSED"
         data["deadline_at"] = end.isoformat() if end else None
-        data["sns_platforms"] = load_platforms(data["sns_platforms"])
-        for field in ("source_url", "survey_url"):
-            data[field] = safe_url(data[field])
         results.append(data)
     return results
+
+
+def finalize_public_row(data):
+    """Normalize URLs/platforms only for rows that will actually be returned."""
+    data["sns_platforms"] = load_platforms(data["sns_platforms"])
+    for field in ("source_url", "survey_url"):
+        data[field] = safe_url(data[field])
+    return data
+
+
+def public_page_rows(conn, candidates, *, fields=PUBLIC_FIELDS):
+    """Fetch the selected payload in bounded batches on the same read transaction."""
+    result = []
+    for offset in range(0, len(candidates), 500):
+        batch = candidates[offset:offset + 500]
+        ids = [row["id"] for row in batch]
+        placeholders = ", ".join("?" for _ in ids)
+        rows = conn.execute(f"SELECT {', '.join(fields)} FROM surveys WHERE id IN ({placeholders})", ids)
+        by_id = {row["id"]: dict(row) for row in rows}
+        for candidate in batch:
+            data = by_id[candidate["id"]]
+            data["progress"] = candidate["progress"]
+            data["deadline_at"] = candidate["deadline_at"]
+            result.append(finalize_public_row(data))
+    return result
+
+
+def public_rows(conn, now=None, survey_id=None):
+    return [finalize_public_row(row) for row in public_candidates(conn, now, survey_id)]
+
+
+def public_document_rows(conn, now):
+    # First read only deadline fields; closed rows never need a document payload.
+    candidates = [row for row in public_candidates(conn, now, fields=STATS_FIELDS)
+                  if row["progress"] != "CLOSED"]
+    return public_page_rows(conn, candidates, fields=DOCUMENT_FIELDS)
 
 
 def recommended(row):

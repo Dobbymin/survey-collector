@@ -1,4 +1,4 @@
-import { apiClient } from './axios'
+import { getJson, takeReadyInitial } from './client'
 import type {
   LoginFilter,
   Survey,
@@ -20,11 +20,26 @@ export interface SurveyListParams {
 }
 
 export async function fetchSurveys(params: SurveyListParams): Promise<SurveyListResponse> {
-  const { data } = await apiClient.get<SurveyListResponse>('/surveys', { params })
-  return data
+  return getJson<SurveyListResponse>('/surveys', params)
 }
 
 export async function fetchSurvey(id: number): Promise<Survey> {
-  const { data } = await apiClient.get<Survey>(`/surveys/${id}`)
-  return data
+  return getJson<Survey>(`/surveys/${id}`)
+}
+
+export const INITIAL_SURVEY_PARAMS = {
+  search: '',
+  scope: 'recommended',
+  sort: 'deadline',
+  limit: 12,
+} satisfies SurveyListParams
+
+export function takeInitialSurveyPage() {
+  const url = '/api/surveys?search=&scope=recommended&sort=deadline&limit=12&page=1'
+  return takeReadyInitial<SurveyListResponse>(url, (body): body is SurveyListResponse => {
+    if (!body || typeof body !== 'object') return false
+    const page = body as Partial<SurveyListResponse>
+    return Array.isArray(page.items) && page.page === 1 && page.limit === INITIAL_SURVEY_PARAMS.limit
+      && typeof page.total === 'number' && page.total >= page.items.length && page.items.length <= page.limit
+  })
 }
