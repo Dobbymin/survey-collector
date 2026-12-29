@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import subprocess
 from typing import Literal
@@ -21,6 +22,7 @@ from settings import DB_PATH, STATIC_DIR
 from survey_meta import load_platforms
 from settings import FE_DIST_DIR as DIST_DIR
 from admin_auth import require_admin
+from initial_screen import render_initial_screen
 from public_catalog import AGENT_INSTRUCTIONS, KST, public_rows, public_candidates, public_page_rows, public_document_rows, LIST_FIELDS, STATS_FIELDS, qualifies, render_document, event_catalog, document_origin
 
 app = FastAPI(
@@ -126,6 +128,18 @@ def list_surveys(
         offset = (page - 1) * limit
         result = public_page_rows(conn, items[offset:offset + limit])
     return {"items": result, "total": len(items), "page": page, "limit": limit}
+
+
+@app.get("/internal/initial-list-data", include_in_schema=False)
+def initial_list_data():
+    # The Nginx SSI endpoint and the browser's regular default query use the same list.
+    page = list_surveys(search="", sort="deadline", open=False, progress=None,
+                        requires_login=None, scope="recommended", page=1, limit=12)
+    # Prevent data from ending the inert script or forming an SSI/HTML directive.
+    payload = json.dumps(page, ensure_ascii=False, separators=(",", ":"))
+    payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return Response(f'<script type="application/json" id="survey-initial-data">{payload}</script>' + render_initial_screen(page),
+                    media_type="text/html", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/surveys/{survey_id}")

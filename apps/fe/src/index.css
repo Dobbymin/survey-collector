@@ -229,3 +229,6 @@ button:not(:disabled):active, .survey-button:not([aria-disabled="true"]):not(:di
   .survey-action-mobile { display:inline; }
 }
 @media(prefers-reduced-motion:reduce) { button, .survey-button, .survey-nav-link { transition:none!important; scale:1!important; } }
+
+/* The first data preview is a real read-only list until React is ready. */
+.survey-boot.survey-initial-preview { max-width:none; margin:0; padding:0; }
