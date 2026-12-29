@@ -59,7 +59,7 @@ export function SurveyFilters() {
         <select
           value={progressFilter}
           onChange={(event) => setProgressFilter(event.target.value as ProgressFilter)}
-          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          className="survey-filter-select cursor-pointer rounded-md border border-[var(--border-strong)] bg-white py-2 pl-3 pr-9 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           aria-label="진행 상태 필터"
         >
           <option value="ACTIVE">마감 제외</option>
@@ -71,7 +71,7 @@ export function SurveyFilters() {
         <select
           value={loginFilter}
           onChange={(event) => setLoginFilter(event.target.value as LoginFilter | '')}
-          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          className="survey-filter-select cursor-pointer rounded-md border border-[var(--border-strong)] bg-white py-2 pl-3 pr-9 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           aria-label="로그인 필요 여부 필터"
         >
           <option value="">로그인 전체</option>
@@ -82,7 +82,7 @@ export function SurveyFilters() {
         <select
           value={sort}
           onChange={(event) => setSort(event.target.value as SurveySort)}
-          className="cursor-pointer rounded-md border border-[var(--border-strong)] bg-white px-3 py-2 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+          className="survey-filter-select cursor-pointer rounded-md border border-[var(--border-strong)] bg-white py-2 pl-3 pr-9 text-sm text-[var(--text-primary)] focus:border-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
           aria-label="정렬 기준"
         >
           <option value="recent">최근 수집순</option>
