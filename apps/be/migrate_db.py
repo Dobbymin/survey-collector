@@ -98,23 +98,26 @@ def resolve_short_survey_urls(conn: sqlite3.Connection) -> int:
     return changed
 
 
+def stored_deadline_date(deadline, posted, collected):
+    for value in (posted, collected):
+        if not value:
+            continue
+        try:
+            stamp = datetime.fromisoformat(value)
+        except ValueError:
+            continue
+        reference = (stamp.astimezone(KST) if stamp.tzinfo else stamp).date()
+        return normalize_deadline(deadline, reference_date=reference)
+    return normalize_deadline(deadline)
+
+
 def backfill_deadlines(conn: sqlite3.Connection) -> None:
     rows = conn.execute(
         "SELECT id, deadline, source_posted_at, collected_at FROM surveys "
         "WHERE deadline_sort IS NULL AND deadline IS NOT NULL"
     ).fetchall()
     for survey_id, deadline, posted, collected in rows:
-        reference = None
-        for value in (posted, collected):
-            if not value:
-                continue
-            try:
-                stamp = datetime.fromisoformat(value)
-            except ValueError:
-                continue
-            reference = (stamp.astimezone(KST) if stamp.tzinfo else stamp).date()
-            break
-        normalized = normalize_deadline(deadline, reference_date=reference)
+        normalized = stored_deadline_date(deadline, posted, collected)
         if normalized:
             conn.execute(
                 "UPDATE surveys SET deadline_sort = ? WHERE id = ? AND deadline_sort IS NULL",

@@ -26,6 +26,12 @@ _DEADLINE = re.compile(
 )
 
 
+def date_only_deadline(raw):
+    """명시적인 24:00과 날짜만 있는 마감일은 종료 시각이 같아도 구분한다."""
+    match = _DEADLINE.fullmatch(raw.strip()) if isinstance(raw, str) else None
+    return match is not None and match[3] is None
+
+
 def deadline_end(raw, normalized):
     if not isinstance(raw, str) or not isinstance(normalized, str):
         return None
